@@ -88,6 +88,8 @@ jobs:
         run: node tests/halloween-promotion.mjs
       - name: Verify transfer uploads and checkout
         run: node tests/transfers-review.mjs
+      - name: Verify storefront helper guidance
+        run: node --test tests/mqd-help.test.mjs
       - name: Verify mobile artwork upload and retry behavior
         run: node tests/mobile-guest-cart.mjs
       - name: Verify mobile artwork pinch gestures

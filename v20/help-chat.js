@@ -24,9 +24,10 @@ function saveState(){
   try{sessionStorage.setItem(CHAT_STORAGE_KEY,JSON.stringify({messages:state.messages.slice(-12)}));}catch{}
 }
 function currentContext(){
+  const transfer = document.querySelector('#products .product[aria-pressed=true] strong')?.textContent;
   return{
     page:location.pathname,
-    product:document.querySelector('#productSelect option:checked')?.textContent||'',
+    product:transfer||document.querySelector('#productSelect option:checked')?.textContent||'',
     zone:document.querySelector('#zoneName')?.textContent||'',
     mobile:matchMedia('(max-width:850px)').matches
   };
@@ -42,7 +43,7 @@ function renderMessages(){
   list.innerHTML='';
   if(!state.messages.length){
     const welcome=el('div',{class:'mqd-help-msg assistant'});
-    welcome.textContent='Hi! I’m MQD Help. Ask me how to use the designer, upload artwork, download a mockup, checkout, shipping, or returns.';
+    welcome.textContent='Hi! I’m MQD Help. Ask me about Buy Transfers, the shirt designer, templates, checkout, or your order.';
     list.append(welcome);
   }else{
     for(const msg of state.messages){
@@ -86,7 +87,9 @@ function buildChat(){
   ]);
   const messages=el('div',{id:'mqdHelpMessages',class:'mqd-help-messages'});
   const chips=el('div',{class:'mqd-help-chips'});
-  for(const q of ['How do I add my logo?','How do I download a mockup?','How long is shipping?']){
+  for(const q of location.pathname==='/transfers.html'
+    ? ['What transfers can I order?','How does DTF pricing work?','Can I order all-over sublimation?']
+    : ['What transfers can I order?','How do I add my logo?','How long is shipping?']){
     chips.append(el('button',{type:'button',text:q,onClick:()=>sendMessage(q)}));
   }
   const form=el('form',{class:'mqd-help-form'},[
