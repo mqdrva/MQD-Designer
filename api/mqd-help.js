@@ -28,9 +28,19 @@ export function createHelpHandler({ env = process.env, request = fetch } = {}) {
         .filter(x => x && ['user', 'assistant'].includes(x.role) && typeof x.content === 'string')
         .map(x => ({ role: x.role, content: x.content.slice(0, 1000) }));
 
-      const gatewayToken = env.AI_GATEWAY_API_KEY || env.VERCEL_OIDC_TOKEN || '';
-      const openaiKey = env.OPENAI_API_KEY || '';
-      if (!gatewayToken && !openaiKey) return reply(message, context, safeHistory);
+      const model = env.MQD_HELP_MODEL;
+      const openai = {
+        service: 'OpenAI', token: env.OPENAI_API_KEY, url: 'https://api.openai.com/v1/responses',
+        model: model?.includes('/') && !model.startsWith('openai/') ? 'gpt-5.6-luna' : model?.replace(/^openai\//, '') || 'gpt-5.6-luna'
+      };
+      const gateway = {
+        service: 'AI Gateway', token: env.AI_GATEWAY_API_KEY || env.VERCEL_OIDC_TOKEN,
+        url: 'https://ai-gateway.vercel.sh/v1/responses', model: model || 'openai/gpt-5.6-luna'
+      };
+      // An explicit Gateway key keeps its priority. Automatic Vercel identity
+      // should not displace the project's configured OpenAI connection.
+      const providers = (env.AI_GATEWAY_API_KEY ? [gateway, openai] : [openai, gateway]).filter(provider => provider.token);
+      if (!providers.length) return reply(message, context, safeHistory);
 
       const input = [
         ...safeHistory,
@@ -40,30 +50,31 @@ export function createHelpHandler({ env = process.env, request = fetch } = {}) {
         }
       ];
 
-      const useGateway = !!gatewayToken;
-      const response = await request(useGateway ? 'https://ai-gateway.vercel.sh/v1/responses' : 'https://api.openai.com/v1/responses', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${useGateway ? gatewayToken : openaiKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: env.MQD_HELP_MODEL || (useGateway ? 'openai/gpt-5.6-luna' : 'gpt-5.6-luna'),
-          instructions: knowledge,
-          input,
-          max_output_tokens: 350,
-          store: false
-        })
-      });
-
-      const data = await response.json();
-      if (!response.ok) {
-        console.error('MQD help OpenAI error', response.status, data?.error?.message || data);
-        return reply(message, context, safeHistory);
+      for (const provider of providers) {
+        try {
+          const response = await request(provider.url, {
+            method: 'POST',
+            signal: AbortSignal.timeout(9000),
+            headers: { Authorization: `Bearer ${provider.token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: provider.model,
+              instructions: knowledge,
+              input,
+              max_output_tokens: 350,
+              store: false
+            })
+          });
+          if (!response.ok) {
+            console.warn('MQD Help provider unavailable', provider.service, response.status);
+            continue;
+          }
+          const answer = extractText(await response.json());
+          if (answer) return res.status(200).json({ answer });
+        } catch (error) {
+          console.warn('MQD Help provider request failed', provider.service, error?.name || 'Error');
+        }
       }
-
-      const answer = extractText(data);
-      return answer ? res.status(200).json({ answer }) : reply(message, context, safeHistory);
+      return reply(message, context, safeHistory);
     } catch (error) {
       console.error('MQD help error', error);
       return reply(message, context, safeHistory);
