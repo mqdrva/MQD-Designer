@@ -118,6 +118,7 @@ function buildChat(){
   let requestId=crypto.randomUUID(), fingerprint='';
   request.addEventListener('submit',async event=>{
     event.preventDefault();const button=request.querySelector('button[type="submit"]'),status=request.querySelector('#mqdRequestStatus');
+    if(button.disabled)return;
     const values=Object.fromEntries(new FormData(request));values.page=location.pathname;
     const next=JSON.stringify(values);if(next!==fingerprint){requestId=crypto.randomUUID();fingerprint=next;}
     values.requestId=requestId;
@@ -126,6 +127,7 @@ function buildChat(){
       const response=await fetch('https://gsxuhpffgdffsqksrkrf.supabase.co/functions/v1/mqd-design-request',{method:'POST',headers:{'Content-Type':'application/json',apikey:'sb_publishable_T8BLz1mvCQGfs1-8Fa574A_imKn7qx4'},body:JSON.stringify(values),signal:AbortSignal.timeout(18000)});
       const result=await response.json();if(!response.ok||!result.received)throw new Error(result.error||'Could not send your request. Please try again.');
       request.reset();requestId=crypto.randomUUID();fingerprint='';status.textContent='Your request has been sent to MQD. We’ll reply to the email you provided.';
+      window.mqdAnalytics?.track?.('Generate Lead', { form_id: 'mqd_design_request' });
     }catch(error){status.textContent=error.name==='TimeoutError'?'Sending took too long. Please try again; we will avoid sending duplicates.':error.message||'Could not connect. Please try again or email mqdrva@gmail.com.';}
     finally{button.disabled=false;}
   });
