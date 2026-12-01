@@ -2,7 +2,7 @@ import { installArtworkPinch } from './artwork-pinch.js';
 import { cartLineTotals, dtfCents, isTransfer } from './transfers-cart.js';
 import { garmentPrice, pricingEpoch } from './promotion-pricing.js';
 const products = {
-  'dtf-sheet': { title:'DTF gang sheets', description:'12 × 12 in · $10 each or 3 for $25', inches:12 },
+  'dtf-sheet': { title:'DTF gang sheets', description:'12 × 16 in · $10 each or 3 for $25', inches:12, heightInches:16 },
   'sublimation-square': { title:'Sublimation square', description:'15 × 15 in · $10 per transfer', inches:15 },
   'sublimation-all-over': { title:'All-over sublimation', description:'Adult S–XL · $25 per front-and-back set', preview:true }
 };
@@ -18,12 +18,14 @@ const cart = () => { try { const rows = JSON.parse(localStorage.getItem(cartKey)
 const saveCart = rows => localStorage.setItem(cartKey,JSON.stringify(rows));
 const newSheet = () => ({ layers:[] });
 const state = Object.fromEntries(Object.keys(products).map(id => [id,{ sheets: id === 'sublimation-all-over' ? [newSheet(),newSheet()] : [newSheet()], current:0, selected:null }]));
+let dtfEnabled = false;
 let sku = 'dtf-sheet', busy = false, decoding = false, drag, enabled = false, submissionToken = null;
 const current = () => state[sku];
 const layers = () => current().sheets[current().current].layers;
 const info = () => products[sku];
 const selected = () => layers().find(layer => layer.id === current().selected);
 const extent = () => info().inches || 100;
+const verticalExtent = () => info().heightInches || extent();
 const fullCrop = {left:0,top:0,right:0,bottom:0};
 const cropBox = ({left,top,right,bottom}=fullCrop) => ({x:left,y:top,width:1-left-right,height:1-top-bottom});
 const maxLayers = (sheet, design = current()) => sheet.length >= 24 || design.sheets.reduce((count, entry) => count + entry.layers.length,0) >= 64;
@@ -61,10 +63,10 @@ function renderProducts(){
 const workspace = $('workspace');
 const transform = $('transform');
 const handles = [...transform.querySelectorAll('.resize-handle')];
-const percent = value => value / extent() * 100 + '%';
+const percent = (value, size = extent()) => value / size * 100 + '%';
 
 function position(element, layer) {
-  Object.assign(element.style, { left:percent(layer.x), top:percent(layer.y), width:percent(layer.width), height:percent(layer.height) });
+  Object.assign(element.style, { left:percent(layer.x), top:percent(layer.y, verticalExtent()), width:percent(layer.width), height:percent(layer.height, verticalExtent()) });
 }
 function paint(container, list, interactive = false) {
   container.replaceChildren(...list.map(layer => {
@@ -89,12 +91,12 @@ function renderTransform(layer) {
   workspace.classList.toggle('has-artwork',layers().length > 0);
   if(!layer)return;
   position($('transformFrame'),layer);
-  transform.classList.toggle('small-layer',Math.min(layer.width*workspace.clientWidth,layer.height*workspace.clientHeight)/extent()<62);
+  transform.classList.toggle('small-layer',Math.min(layer.width*workspace.clientWidth/extent(),layer.height*workspace.clientHeight/verticalExtent())<62);
   for(const handle of handles) {
     const x=layer.x+(Number(handle.dataset.x)>0?layer.width:0);
     const y=layer.y+(Number(handle.dataset.y)>0?layer.height:0);
     handle.style.left='clamp(21px, '+percent(x)+', calc(100% - 21px))';
-    handle.style.top='clamp(21px, '+percent(y)+', calc(100% - 21px))';
+    handle.style.top='clamp(21px, '+percent(y, verticalExtent())+', calc(100% - 21px))';
   }
 }
 function renderLayerList(layer) {
@@ -157,16 +159,18 @@ function renderLayers(refreshList = true) {
   const count=current().sheets.length;
   $('quote').textContent=info().preview? '1 front-and-back set · '+$('size').value+' · $25.00'
     : count+' '+(count===1?'individual sheet':'individual sheets')+' · '+money(sku==='dtf-sheet'?dtfCents(count):1000*count);
-  $('add').disabled=busy||decoding||info().preview||!enabled||current().sheets.some(s=>!s.layers.length);
+  $('add').disabled=busy||decoding||info().preview||!enabled||(sku==='dtf-sheet'&&!dtfEnabled)||current().sheets.some(s=>!s.layers.length);
 }
 function render(){
+  $('transferSizeStatus').hidden = sku!=='dtf-sheet'||!enabled||dtfEnabled;
+  workspace.style.aspectRatio = extent() + " / " + verticalExtent();
   drag=null;
   renderProducts();
   $('editorTitle').textContent=info().title;
   $('sizeField').hidden=!info().preview;
   $('workspace').classList.toggle('garment',Boolean(info().preview));
   $('editorHelp').textContent=sku==='dtf-sheet'?'The $25 three-pack contains three separate cut sheets. Add and edit each sheet separately.':info().preview?'Design both sides. Ordering opens after production dimensions and bleed have been verified.':'Create a separate $10 transfer for each placement, including front and back.';
-  $('bounds').textContent=info().preview?'Illustrative shirt outline, including sleeves. Controls use percentages.':extent()+' × '+extent()+' in print boundary. Position and width are in inches.';
+  $('bounds').textContent=info().preview?'Illustrative shirt outline, including sleeves. Controls use percentages.':extent()+' × '+verticalExtent()+' in print boundary. Position and width are in inches.';
   $('sheets').replaceChildren(...current().sheets.map((_,index)=>{
     const b=button(info().preview?['Front','Back'][index]:'Sheet '+(index+1),()=>{if(busy||decoding)return;current().current=index;current().selected=layers().at(-1)?.id;render();});
     b.setAttribute('aria-pressed',String(current().current===index));return b;
@@ -181,19 +185,19 @@ function render(){
 function move(layer, x, y) {
   const clamp=(value,gap)=>Math.max(Math.min(0,gap),Math.min(Math.max(0,gap),value));
   layer.x=clamp(x,extent()-layer.width);
-  layer.y=clamp(y,extent()-layer.height);
+  layer.y=clamp(y,verticalExtent()-layer.height);
 }
 function resizePlacement(original, width, horizontal = 0, vertical = 0) {
-  const size=extent();
+  const size=extent(), heightLimit=verticalExtent();
   const ratio=original.height/original.width;
-  const minimum=original.cover?Math.max(size,size/ratio):size/100;
+  const minimum=original.cover?Math.max(size,heightLimit/ratio):size/100;
   const anchorX=original.x+original.width*(1-horizontal)/2;
   const anchorY=original.y+original.height*(1-vertical)/2;
   let maximum;
   if(original.cover)maximum=Math.max(minimum,size*4);
   else {
     const spaceX=horizontal===0?size:horizontal>0?size-anchorX:anchorX;
-    const spaceY=vertical===0?size:vertical>0?size-anchorY:anchorY;
+    const spaceY=vertical===0?heightLimit:vertical>0?heightLimit-anchorY:anchorY;
     maximum=Math.min(spaceX,spaceY/ratio);
   }
   const nextWidth=Math.min(maximum,Math.max(minimum,width));
@@ -240,7 +244,7 @@ workspace.addEventListener('pointermove',event=>{
   if(!drag||event.pointerId!==drag.pointer||busy||decoding||selected()!==drag.layer)return;
   const {layer,original,clientX,clientY,horizontal,vertical}=drag;
   const dx=(event.clientX-clientX)*extent()/workspace.clientWidth;
-  const dy=(event.clientY-clientY)*extent()/workspace.clientHeight;
+  const dy=(event.clientY-clientY)*verticalExtent()/workspace.clientHeight;
   if(horizontal) {
     const ratio=original.height/original.width;
     const delta=(dx*horizontal+dy*vertical*ratio)/(1+ratio*ratio);
@@ -299,7 +303,7 @@ $('duplicate').addEventListener('click',()=>{
   const number=1+Math.max(0,...layers().filter(item=>item.file===layer.file).map(item=>item.copyNumber||0));
   const copy={...layer,id:crypto.randomUUID(),url:URL.createObjectURL(layer.file),cover:false,copyNumber:number};
   copy.label=layer.file.name+(number===1?' (copy)':' (copy '+number+')');
-  if(copy.width>extent()||copy.height>extent())Object.assign(copy,resizePlacement(copy,copy.width));
+  if(copy.width>extent()||copy.height>verticalExtent())Object.assign(copy,resizePlacement(copy,copy.width));
   move(copy,copy.x+extent()*.04,copy.y+extent()*.04);
   layers().splice(layers().indexOf(layer)+1,0,copy);
   current().selected=copy.id;
@@ -377,11 +381,12 @@ $('artwork').addEventListener('change',async event=>{
     const url=URL.createObjectURL(file), img=new Image();img.src=url;
     try{
       await img.decode();
-      const unit=selection===state['dtf-sheet']?12:selection===state['sublimation-square']?15:100;
+      const selectedProduct=products[Object.keys(state).find(id=>state[id]===selection)];
+      const unit=selectedProduct.inches||100, vertical=selectedProduct.heightInches||unit;
       const fill=selection===state['sublimation-all-over']&&!target.length;
       const ratio=img.naturalHeight/img.naturalWidth;
-      const width=fill ? Math.max(unit,unit/ratio):Math.min(unit*.68,unit*.68/ratio),height=width*ratio;
-      const layer={ id:crypto.randomUUID(), file,url,cover:fill,x:(unit-width)/2,y:(unit-height)/2,width,height };
+      const width=fill ? Math.max(unit,vertical/ratio):Math.min(unit*.68,vertical*.68/ratio),height=width*ratio;
+      const layer={ id:crypto.randomUUID(), file,url,cover:fill,x:(unit-width)/2,y:(vertical-height)/2,width,height };
       target.push(layer);selection.selected=layer.id;invalidate();
     }catch{URL.revokeObjectURL(url);report('One image could not be read.');}
   }
@@ -410,7 +415,7 @@ $('add').addEventListener('click',async()=>{
   const total=current().sheets.flatMap(sheet=>sheet.layers).reduce((size,layer)=>size+layer.file.size,0);
   if(total>62*1024**2)return report('This batch is too large. Add fewer sheets at a time. The DTF discount still applies across the cart.');
   submissionToken ||= crypto.randomUUID();
-  form.append('payload',JSON.stringify({sku,sheets,submissionToken,sandbox}));
+  form.append('payload',JSON.stringify({sku,sheets,submissionToken,sandbox,...(info().heightInches ? {heightInches:info().heightInches} : {})}));
   form.append('guestToken',guestToken());
   busy=true;renderLayers();renderCart();report('Uploading your artwork…');
   try{
@@ -445,7 +450,7 @@ $('checkout').addEventListener('click',async()=>{
 });
 $('reviewBanner').hidden=!originIsLocal;
 render();renderCart();
-try {const response=await fetch(apiBase+'submit-mqd-transfer',{headers:originIsLocal?{}:{apikey:key}});enabled=response.ok;}
+try {const response=await fetch(apiBase+'submit-mqd-transfer',{headers:originIsLocal?{}:{apikey:key}});enabled=response.ok;if(enabled)dtfEnabled=(await response.json()).dtfSheetHeightInches===products['dtf-sheet'].heightInches;}
 catch {}
 if(!enabled)report('Ordering is currently unavailable. You can still preview your design.');
-renderLayers();renderCart();
+render();renderCart();
