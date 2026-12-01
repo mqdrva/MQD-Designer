@@ -25,7 +25,7 @@ export function transferHandler({ createClient, env }) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     const enabled = env('MQD_TRANSFERS_ENABLED') ?? 'true';
     if (enabled !== 'true') return json({ error: 'Transfer ordering is unavailable.' }, 503);
-    if (request.method === 'GET') return json({ enabled: true });
+    if (request.method === 'GET') return json({ enabled: true, dtfSheetHeightInches: TRANSFERS['dtf-sheet'].heightInches });
     if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
     let client, orderId;
     const paths = [];
@@ -65,7 +65,7 @@ export function transferHandler({ createClient, env }) {
         sources.push({ source, filename: 'artwork-' + source + '.' + extension[file.type], originalFilename: file.name.slice(0, 180), sha256: await hexDigest(await file.arrayBuffer()) });
       }
       const catalog = TRANSFERS[layout.sku], price = catalog.cents / 100;
-      const name = catalog.name + ' • ' + layout.inches + ' × ' + layout.inches + ' in';
+      const name = catalog.name + ' • ' + layout.inches + ' × ' + (layout.heightInches ?? layout.inches) + ' in';
       const transfers = { ...layout, sources, origin: 'top-left', layerOrder: 'bottom-to-top' };
       const orderOptions = [];
       const design = { schemaVersion: 1, range: 'transfers', product: { id: layout.sku, name, price }, productionReady: false, transfers, orderOptions, totalQuantity: layout.sheets.length };
@@ -75,7 +75,7 @@ export function transferHandler({ createClient, env }) {
       const result = order => ({ orderNumber: order.order_number, orderId: order.id, productName: name, productId: layout.sku, quantity: layout.sheets.length, price, sandboxTest: sandbox });
       if (prior) {
         if (prior.guest_checkout_token_hash !== guestHash || prior.user_id !== (account?.id || null) || Boolean(prior.is_test) !== sandbox) return json({ error: 'This upload belongs to another session.' }, 403);
-        if (prior.status !== 'submitted' || prior.design_json?.productionReady !== true || JSON.stringify(prior.design_json.transfers?.sources?.map(s => s.sha256)) !== JSON.stringify(sources.map(s => s.sha256)) || layoutFingerprint(prior.design_json.transfers) !== layoutFingerprint(layout) || prior.design_json.transfers?.sku !== layout.sku) return json({ error: 'This upload cannot be reused. Try adding the design again.' }, 409);
+        if (prior.status !== 'submitted' || prior.design_json?.productionReady !== true || JSON.stringify(prior.design_json.transfers?.sources?.map(s => s.sha256)) !== JSON.stringify(sources.map(s => s.sha256)) || (prior.design_json.transfers?.heightInches ?? prior.design_json.transfers?.inches) !== (layout.heightInches ?? layout.inches) || layoutFingerprint(prior.design_json.transfers) !== layoutFingerprint(layout) || prior.design_json.transfers?.sku !== layout.sku) return json({ error: 'This upload cannot be reused. Try adding the design again.' }, 409);
         return json(result(prior));
       }
       const order = checked(await client.from('mqd_orders').insert({ id, user_id: account?.id || null, customer_email: account?.email || null, guest_checkout_token_hash: guestHash, is_test: sandbox, status: 'draft', product_id: layout.sku, product_name: name, product_price: price, engine_calibration: 'transfers-2d-v1', design_json: design, background_colors: {} }).select('id,order_number').single());

@@ -31,7 +31,7 @@ export function renderTransferMeasurements(section, layout) {
     return el;
   };
   for (const sheet of transferProductionSheets(layout)) {
-    const heading = markup('h4', 'Sheet ' + sheet.number + ' · ' + layout.inches + ' × ' + layout.inches + ' in');
+    const heading = markup('h4', 'Sheet ' + sheet.number + ' · ' + layout.inches + ' × ' + (layout.heightInches ?? layout.inches) + ' in');
     const table = document.createElement('table');
     const header = table.createTHead().insertRow();
     for (const label of ['Graphic', 'Print size (in)', 'Left / Top (in)']) {
@@ -102,7 +102,7 @@ export async function transferProductionZip(detail, fetchBlob) {
   root.file('layout.json', JSON.stringify(layout, null, 2));
   root.file('graphic-measurements.csv', transferMeasurementsCsv(layout));
   root.file('print-instructions.txt', [
-    layout.inches + ' × ' + layout.inches + ' inches per full sheet at ' + DPI + ' pixels/inch.',
+    layout.inches + ' × ' + (layout.heightInches ?? layout.inches) + ' inches per full sheet at ' + DPI + ' pixels/inch.',
     'Print at actual size. Each numbered full-sheet PNG is a separate sheet.',
     'Individual PNGs show each placed artwork after crop, sized to the nearest pixel. Use graphic-measurements.csv for the exact dimensions in inches.',
     'Left and top coordinates are measured from the top-left of each sheet. The layout records stacking from bottom to top.',
@@ -111,7 +111,8 @@ export async function transferProductionZip(detail, fetchBlob) {
   const graphicCanvas = document.createElement('canvas');
   for (const sheet of transferProductionSheets(layout)) {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = layout.inches * DPI;
+    canvas.width = layout.inches * DPI;
+    canvas.height = (layout.heightInches ?? layout.inches) * DPI;
     const context = canvas.getContext('2d');
     for (const { layer, printFile } of sheet.graphics) {
       const asset = detail.assets.find(asset => asset.zone_name === sheet.name && asset.layer_id === String(layer.source));

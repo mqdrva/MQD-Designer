@@ -82,7 +82,7 @@ const asset=new File([png],'fixture.png',{type:'image/png'});
 const sheet={layers:[{x:0,y:0,width:3,height:3}]};
 function upload(sku,count,opts={}) {
   const form=new FormData();
-  form.append('payload',JSON.stringify({sku,sheets:Array.from({length:count},()=>opts.sheet||sheet),submissionToken:opts.submissionToken||crypto.randomUUID()}));
+  form.append('payload',JSON.stringify({sku,sheets:Array.from({length:count},()=>opts.sheet||sheet),submissionToken:opts.submissionToken||crypto.randomUUID(),heightInches:opts.heightInches}));
   form.append('guestToken',opts.guestToken||guestToken);
   for(let i=0;i<count;i++){form.append('asset',asset);form.append('assetMeta','{}');}
   return submit(new Request('https://test.invalid',{method:'POST',body:form}));
@@ -117,13 +117,20 @@ if(process.argv.includes('--serve')){
     });
     return handler(new Request('https://test.invalid'));
   };
-  assert.equal((await checkEnabled({SUPABASE_URL:'https://gsxuhpffgdffsqksrkrf.supabase.co'})).status,200);
+  const enabled=await checkEnabled({SUPABASE_URL:'https://gsxuhpffgdffsqksrkrf.supabase.co'});
+  assert.equal(enabled.status,200);
+  assert.equal((await enabled.json()).dtfSheetHeightInches,16);
   assert.equal((await checkEnabled({SUPABASE_URL:'https://gsxuhpffgdffsqksrkrf.supabase.co',MQD_TRANSFERS_ENABLED:'false'})).status,503);
   assert.equal((await checkEnabled({SUPABASE_URL:'https://test.invalid',MQD_TRANSFERS_ENABLED:'false'})).status,503);
   assert.deepEqual([1,2,3,4,5,6,7].map(transfers.dtfCents),[1000,2000,2500,3500,4500,5000,6000]);
   assert.equal((await upload('sublimation-all-over',2)).status,400);
   assert.equal((await upload('dtf-sheet',1,{sheet:{layers:[]}})).status,400);
   assert.equal((await upload('dtf-sheet',1,{sheet:{layers:[{x:10,y:0,width:3,height:3}]}})).status,400);
+  const tallSheet={layers:[{x:0,y:12,width:12,height:4}]};
+  assert.equal((await upload('dtf-sheet',1,{sheet:tallSheet})).status,400);
+  assert.equal((await upload('dtf-sheet',1,{heightInches:17,sheet:tallSheet})).status,400);
+  assert.equal((await upload('sublimation-square',1,{heightInches:16})).status,400);
+  assert.equal((await upload('dtf-sheet',1,{heightInches:16,sheet:{layers:[{x:0,y:13,width:12,height:4}]}})).status,400);
   const crop={left:.2,top:.1,right:.15,bottom:0};
   const croppedSheet={layers:[{...sheet.layers[0],crop}]};
   const invalidCrop={layers:[{...sheet.layers[0],crop:{...crop,right:.8}}]};
@@ -137,7 +144,7 @@ if(process.argv.includes('--serve')){
   assert.equal((await upload('dtf-sheet',2,{submissionToken:id})).status,409);
   assert.equal((await upload('dtf-sheet',2,{sheet:croppedSheet,submissionToken:id,guestToken:crypto.randomUUID()})).status,403);
   for(const [sku,count] of [['dtf-sheet',2],['sublimation-square',2]]) {
-    const response=await upload(sku,count);
+    const response=await upload(sku,count,sku==='dtf-sheet'?{heightInches:16,sheet:tallSheet}:{});
     assert.equal(response.status,200,await response.clone().text());
   }
   const good=tables.mqd_orders.map(row=>row.order_number);
@@ -148,6 +155,11 @@ if(process.argv.includes('--serve')){
   assert.equal(lastSession.subtotal,5500);
   assert.deepEqual(Array.from(lastSession.data.line_items,line=>line.price_data.unit_amount),[2000,1500,2000]);
   assert.equal(assets.size,6);
+  assert.match(lastSession.data.line_items[0].price_data.product_data.name,/12 × 12 in/);
+  assert.match(lastSession.data.line_items[1].price_data.product_data.name,/12 × 16 in/);
+  assert.match(lastSession.data.line_items[2].price_data.product_data.name,/15 × 15 in/);
+  assert.equal(tables.mqd_orders[1].design_json.transfers.heightInches,16);
+  assert.match(tables.mqd_orders[1].product_name,/12 × 16 in/);
   assert.equal(tables.mqd_order_assets[1].zone_name,'sheet-2');
   assert.deepEqual(cartLineTotals(tables.mqd_orders.map((row,index)=>({orderNumber:row.order_number,productId:row.product_id,price:10,totalQuantity:tables.mqd_order_items[index].quantity}))),[2000,1500,2000]);
   tables.mqd_orders[0].design_json.productionReady=false;
@@ -176,5 +188,12 @@ if(process.argv.includes('--serve')){
   assert.deepEqual(paidOrder.design_json.transfers.sheets[0].layers[0],{source:1,x:0,y:0,width:3,height:3,crop});
   assert.match(transferMeasurementsCsv(paidOrder.design_json.transfers),/"1","1","fixture.png","3","3","0","0","print\/individual\/sheet-1\/graphic-1.png","print\/sheet-1.png"/);
   assert.match(transferMeasurementsCsv(paidOrder.design_json.transfers),/"2","1","fixture.png","3","3"/);
+  assert.equal(classifyOwnerOrder(tables.mqd_orders[1]).payment_confirmed,true);
+  const bundle=await upload('dtf-sheet',3,{heightInches:16,sheet:tallSheet});
+  assert.equal(bundle.status,200);
+  const bundleOrder=await bundle.json();
+  assert.equal((await checkout(request([bundleOrder.orderNumber]))).status,200);
+  assert.equal(lastSession.subtotal,2500);
+  assert.match(lastSession.data.line_items[0].price_data.product_data.name,/12 × 16 in • 3 individual sheets/);
   console.log('PASS transfer uploads, storage, duplicate and unauthorized requests, mixed cart pricing, guest checkout, signed payment webhook, and paid order measurements with mocked Stripe.');
 }
