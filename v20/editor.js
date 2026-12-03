@@ -149,7 +149,7 @@ let mobilePreviewDirty=false;
 const mobileDesignerMedia=window.matchMedia('(max-width: 850px)');
 function mobileDesignerMode(){return mobileDesignerMedia.matches;}
 function previewTextureMax(){return mobileDesignerMode()?768:1600;}
-function previewPaneVisible(){return !mobileDesignerMode()||document.querySelector('.preview-pane')?.classList.contains('mobile-active');}
+function previewPaneVisible(){return !document.hidden&&(!mobileDesignerMode()||document.querySelector('.preview-pane')?.classList.contains('mobile-active'));}
 function scheduleGarmentPreview(delay=110){
   clearTimeout(previewUpdateTimer);
   previewUpdateTimer=setTimeout(()=>{previewUpdateTimer=0;rebuildGarmentPreview();},delay);
@@ -1685,7 +1685,8 @@ function resize3DViewport(){
  if(w<2||h<2)return false;
  camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);return true;
 }
-function init3D(){const canvas=$('webgl');renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:true,powerPreference:'default'});renderer.setPixelRatio(Math.min(devicePixelRatio||1,mobileDesignerMode()?1.25:2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(34,1,.01,100);controls=new OrbitControls(camera,canvas);controls.enableDamping=true;scene.add(new THREE.HemisphereLight(0xffffff,0x777777,2));const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(2,3,4);scene.add(key);decalGroup=new THREE.Group();scene.add(decalGroup);canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();mobilePreviewDirty=true;console.warn('MQD 3D preview context paused; waiting for browser restore.');});canvas.addEventListener('webglcontextrestored',()=>{console.info('MQD 3D preview context restored.');resize3DViewport();rebuildGarmentPreview();});addEventListener('resize',resize3DViewport);resize3DViewport();(function loop(){if(previewPaneVisible()){controls.update();renderer.render(scene,camera);}requestAnimationFrame(loop)})();}
+let shoppingPreviewDirty=true;
+function init3D(){const canvas=$('webgl');renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:true,powerPreference:'default'});renderer.setPixelRatio(Math.min(devicePixelRatio||1,mobileDesignerMode()?1.25:2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(34,1,.01,100);controls=new OrbitControls(camera,canvas);controls.enableDamping=true;scene.add(new THREE.HemisphereLight(0xffffff,0x777777,2));const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(2,3,4);scene.add(key);decalGroup=new THREE.Group();scene.add(decalGroup);canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();mobilePreviewDirty=true;window.dispatchEvent(new CustomEvent('mqd:garment-error',{detail:{productId:product.id,message:'3D context paused'}}));console.warn('MQD 3D preview context paused; waiting for browser restore.');});canvas.addEventListener('webglcontextrestored',()=>{console.info('MQD 3D preview context restored.');resize3DViewport();rebuildGarmentPreview();});addEventListener('resize',resize3DViewport);resize3DViewport();(function loop(){if(previewPaneVisible()){const moved=controls.update();if(moved||shoppingPreviewDirty){renderer.render(scene,camera);shoppingPreviewDirty=false;}}requestAnimationFrame(loop)})();}
 // @mapping-begin fitGarment
 function fitGarment(){const box=new THREE.Box3().setFromObject(garment),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),m=Math.max(size.x,size.y,size.z);garment.position.sub(center);camera.position.set(0,m*.45,m*2.15);camera.near=m/100;camera.far=m*20;camera.updateProjectionMatrix();controls.target.set(0,0,0);controls.update();}
 // @mapping-end fitGarment
@@ -2746,7 +2747,16 @@ function renderAdmin(){const list=$('adminList');list.innerHTML='';catalog.forEa
 function loadAdmin(id){const p=catalog.find(x=>x.id===id);if(!p)return;$('adminName').value=p.name;$('adminCategory').value=p.category;$('adminPrice').value=p.price;$('adminZones').innerHTML='';p.zones.forEach(z=>{const s=document.createElement('span');s.className='chip';s.textContent=z;$('adminZones').appendChild(s);});$('saveProductAdmin').dataset.id=id;}
 $('openAdmin').onclick=()=>{$('adminOverlay').classList.remove('hidden');renderAdmin();loadAdmin(product.id);};$('closeAdmin').onclick=()=>$('adminOverlay').classList.add('hidden');$('adminOverlay').onclick=e=>{if(e.target===$('adminOverlay'))$('adminOverlay').classList.add('hidden');};$('saveProductAdmin').onclick=()=>{const p=catalog.find(x=>x.id===$('saveProductAdmin').dataset.id);if(!p)return;p.name=$('adminName').value.trim()||p.name;p.category=$('adminCategory').value.trim()||p.category;p.price=Number($('adminPrice').value)||p.price;localStorage.setItem('mqd-catalog',JSON.stringify(catalog));if(p.id===product.id)product=p;renderProducts();renderAdmin();alert('Product saved.');};$('addZone').onclick=()=>{const p=catalog.find(x=>x.id===$('saveProductAdmin').dataset.id);if(!p)return;const z=prompt('Zone name');if(!z)return;p.zones.push(z.trim());localStorage.setItem('mqd-catalog',JSON.stringify(catalog));loadAdmin(p.id);if(p.id===product.id){product=p;renderAll();}};
 
-renderProducts();renderAll();init3D();loadGarment();
+// Wrap lifecycle calls outside the frozen mapping blocks; geometry and export code remain unchanged.
+const shoppingRebuildPreview=rebuildGarmentPreview;
+rebuildGarmentPreview=function(){shoppingPreviewDirty=true;return shoppingRebuildPreview();};
+const shoppingLoadGarment=loadGarment;
+loadGarment=function(){try{return shoppingLoadGarment();}catch(error){window.dispatchEvent(new CustomEvent('mqd:garment-error',{detail:{productId:product.id,message:'3D could not start'}}));console.warn('3D unavailable',error);}};
+function shoppingPreviewError(){let panel=$('shoppingPreviewError');if(panel)return;panel=document.createElement('div');panel.id='shoppingPreviewError';panel.className='shopping-preview-error';panel.setAttribute('role','status');panel.textContent='3D preview is unavailable. Your design is safe; you can keep editing in 2D. ';const retry=document.createElement('button');retry.className='btn';retry.textContent='Retry 3D';retry.onclick=()=>loadGarment();panel.append(retry);document.querySelector('.preview-pane')?.prepend(panel);window.mqdAnalytics?.track('Preview Failed',{product:product.id});}
+window.addEventListener('mqd:garment-error',shoppingPreviewError);
+window.addEventListener('mqd:garment-ready',()=>{shoppingPreviewDirty=true;$('shoppingPreviewError')?.remove();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){shoppingPreviewDirty=true;if(mobilePreviewDirty)rebuildGarmentPreview();}});
+renderProducts();renderAll();loadGarment();
 
 function templateFields(){
  const ref=designs[product.id]?.template;if(!ref)return null;

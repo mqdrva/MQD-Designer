@@ -13,7 +13,8 @@
   }
 
   function track(name, data) {
-    const payload = cleanData(data);
+    if(new URLSearchParams(window.location.search).get('mqdStripeTest')==='1'&&!name.startsWith('Test '))name='Test '+name;
+    const payload = cleanData({...data,device:window.matchMedia?.('(max-width: 760px)').matches?'mobile':'desktop'});
     try {
       if (typeof window.va === 'function') {
         window.va('event', { name, data: payload });
@@ -25,8 +26,8 @@
       if (typeof window.gtag === 'function') {
         const gaNames = {
           'Garment Selected': 'select_item',
-          'Add To Cart Clicked': 'add_to_cart',
-          'Begin Checkout': 'begin_checkout',
+          'Item Added': 'add_to_cart',
+          'Checkout Opened': 'begin_checkout',
           'Purchase Confirmed': 'purchase'
         };
         const gaName = gaNames[name] || String(name).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
@@ -68,11 +69,13 @@
       let alreadyTracked = trackedPurchases.has(sessionId);
       try {
         alreadyTracked = alreadyTracked || sessionStorage.getItem('mqd-analytics-purchase') === sessionId;
+        try{alreadyTracked=alreadyTracked||localStorage.getItem('mqd-purchase:'+sessionId)==='confirmed';}catch(_){}
       } catch (_) {}
       if (alreadyTracked) return;
       trackedPurchases.add(sessionId);
       try {
         sessionStorage.setItem('mqd-analytics-purchase', sessionId);
+        try{localStorage.setItem('mqd-purchase:'+sessionId, 'confirmed');}catch(_){}
       } catch (_) {}
 
       const product = (document.getElementById('productName')?.textContent || '').trim();
@@ -80,7 +83,7 @@
       const sandboxBadge = document.getElementById('sandboxBadge');
       const isTest = Boolean(sandboxBadge && !sandboxBadge.hidden);
       track(isTest ? 'Test Purchase Confirmed' : 'Purchase Confirmed', {
-        product,
+        transaction_id:sessionId,
         amount,
         currency: 'USD'
       });
@@ -112,7 +115,7 @@
     bindClick('saveDraft', 'Design Save Clicked', () => ({ product: selectedProduct() }));
     bindClick('addToCart', 'Add To Cart Clicked', () => ({ product: selectedProduct() }));
     bindClick('cartButton', 'Cart Opened');
-    bindClick('checkoutCart', 'Begin Checkout');
+    bindClick('checkoutCart', 'Checkout Attempted');
     bindClick('openArtworkLibrary', 'Artwork Library Opened', () => ({ product: selectedProduct() }));
     bindClick('downloadMockup', 'Mockup Downloaded', () => ({ product: selectedProduct() }));
     bindClick('saveScreenshot', '3D Screenshot Saved', () => ({ product: selectedProduct() }));
