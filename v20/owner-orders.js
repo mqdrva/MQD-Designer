@@ -1,4 +1,4 @@
-import {renderTransferMeasurements,transferProductionZip} from './transfer-production-package.js?v=dtf-12x16';
+import {renderTransferMeasurements,transferProductionZip} from './transfer-production-package.js?v=custom-sublimation';
 import {makeGameProductionPackage} from '/shirt-games/production.js';
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/+esm';
 import {requireAdminMfa} from './admin-security.js?v=1';
