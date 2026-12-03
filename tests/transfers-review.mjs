@@ -122,6 +122,25 @@ if(process.argv.includes('--serve')){
   assert.equal((await enabled.json()).dtfSheetHeightInches,16);
   assert.equal((await checkEnabled({SUPABASE_URL:'https://gsxuhpffgdffsqksrkrf.supabase.co',MQD_TRANSFERS_ENABLED:'false'})).status,503);
   assert.equal((await checkEnabled({SUPABASE_URL:'https://test.invalid',MQD_TRANSFERS_ENABLED:'false'})).status,503);
+  const home=await fs.readFile(path.join(base,'custom-apparel.html'),'utf8');
+  const storefront=await fs.readFile(path.join(base,'transfers.html'),'utf8');
+  const navigation=home.match(/<nav aria-label="Main navigation">(.+?)<\/nav>/)?.[1]||'';
+  assert.match(navigation,/<a [^>]*href="\/transfers\.html">Buy Transfers<\/a>/);
+  const cards=storefront.match(/<div id="products"[^>]*>([\s\S]+?)<\/div>/)?.[1]||'';
+  for(const sku of ['dtf-sheet','sublimation-square']){
+    const product=transfers.TRANSFERS[sku];
+    const card=cards.split('</article>').find(article=>article.includes('data-transfer-product="'+sku+'"'));
+    assert.ok(card,sku+' appears among the current products');
+    assert.ok(card.includes(product.inches+' × '+(product.heightInches??product.inches)+' in'));
+    assert.ok(card.includes('$'+product.cents/100));
+    assert.ok(home.includes('/transfers.html?product='+sku+'#transferEditor'));
+  }
+  assert.ok(cards.includes('3 for $'+transfers.dtfCents(3)/100));
+  assert.ok(!cards.includes('data-transfer-product="sublimation-all-over"'));
+  assert.match(storefront,/data-transfer-product="sublimation-all-over"[^>]*>All-over sublimation · Preview only/);
+  for(const designer of ['index.html','everyday.html']){
+    assert.match(await fs.readFile(path.join(base,designer),'utf8'),/href="\/transfers\.html">Buy Transfers<\/a>/);
+  }
   assert.deepEqual([1,2,3,4,5,6,7].map(transfers.dtfCents),[1000,2000,2500,3500,4500,5000,6000]);
   assert.equal((await upload('sublimation-all-over',2)).status,400);
   assert.equal((await upload('dtf-sheet',1,{sheet:{layers:[]}})).status,400);

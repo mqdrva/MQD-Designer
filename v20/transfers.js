@@ -2,9 +2,9 @@ import { installArtworkPinch } from './artwork-pinch.js';
 import { cartLineTotals, dtfCents, isTransfer } from './transfers-cart.js';
 import { garmentPrice, pricingEpoch } from './promotion-pricing.js';
 const products = {
-  'dtf-sheet': { title:'DTF gang sheets', description:'12 × 16 in · $10 each or 3 for $25', inches:12, heightInches:16 },
-  'sublimation-square': { title:'Sublimation square', description:'15 × 15 in · $10 per transfer', inches:15 },
-  'sublimation-all-over': { title:'All-over sublimation', description:'Adult S–XL · $25 per front-and-back set', preview:true }
+  'dtf-sheet': { title:'DTF gang sheets', inches:12, heightInches:16 },
+  'sublimation-square': { title:'Sublimation square', inches:15 },
+  'sublimation-all-over': { title:'All-over sublimation', preview:true }
 };
 const $ = id => document.getElementById(id);
 const money = cents => new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents / 100);
@@ -12,14 +12,16 @@ const api = 'https://gsxuhpffgdffsqksrkrf.supabase.co/functions/v1/';
 const key = 'sb_publishable_T8BLz1mvCQGfs1-8Fa574A_imKn7qx4';
 const originIsLocal = ['localhost','127.0.0.1'].includes(location.hostname);
 const apiBase = originIsLocal ? '/__review/' : api;
-const sandbox = new URLSearchParams(location.search).get('mqdStripeTest') === '1';
+const query = new URLSearchParams(location.search);
+const sandbox = query.get('mqdStripeTest') === '1';
+const initialSku = query.get('product');
 const cartKey = originIsLocal ? 'mqd-transfer-review-cart' : 'mqd-cart';
 const cart = () => { try { const rows = JSON.parse(localStorage.getItem(cartKey) || '[]'); return Array.isArray(rows) ? rows.map(row => ({...row,price:isTransfer(row.productId) ? row.price : garmentPrice(row.productId,row.price)})) : []; } catch { return []; } };
 const saveCart = rows => localStorage.setItem(cartKey,JSON.stringify(rows));
 const newSheet = () => ({ layers:[] });
 const state = Object.fromEntries(Object.keys(products).map(id => [id,{ sheets: id === 'sublimation-all-over' ? [newSheet(),newSheet()] : [newSheet()], current:0, selected:null }]));
 let dtfEnabled = false;
-let sku = 'dtf-sheet', busy = false, decoding = false, drag, enabled = false, submissionToken = null;
+let sku = Object.hasOwn(products, initialSku) ? initialSku : 'dtf-sheet', busy = false, decoding = false, drag, enabled = false, submissionToken = null;
 const current = () => state[sku];
 const layers = () => current().sheets[current().current].layers;
 const info = () => products[sku];
@@ -50,15 +52,26 @@ async function headers() {
   return result;
 }
 function invalidate(){ submissionToken=null; }
-function renderProducts(){
-  $('products').replaceChildren(...Object.entries(products).map(([id,p])=>{
-    const b=button('',()=>{if(busy||decoding)return;sku=id;invalidate();report('');render();});
-    b.className='product';
-    b.setAttribute('aria-pressed',String(id===sku));
-    b.append(node('strong',p.title),node('small',p.description));
-    if(p.preview)b.append(node('small','Design preview only'));
-    return b;
-  }));
+const productChoices = document.querySelectorAll('[data-transfer-product]');
+for (const choice of productChoices) {
+  choice.addEventListener('click', () => {
+    if (busy || decoding) return;
+    const next = choice.dataset.transferProduct;
+    if (next !== sku) {
+      sku = next;
+      invalidate();
+      report('');
+      render();
+    }
+    const editor = $('transferEditor');
+    editor.focus({preventScroll:true});
+    editor.scrollIntoView({block:'start'});
+  });
+}
+function renderProducts() {
+  for (const choice of productChoices) {
+    choice.setAttribute('aria-pressed', String(choice.dataset.transferProduct === sku));
+  }
 }
 const workspace = $('workspace');
 const transform = $('transform');
