@@ -1,12 +1,15 @@
 import { boundedFormData, validateGuestFiles, consumeBudget, UploadError } from './mqd-upload-guard.js';
-import { TRANSFERS, transferLayout } from './mqd-transfers.js';
+import { ALL_OVER_PRODUCTION, TRANSFERS, transferItemName, transferLayout } from './mqd-transfers.js';
 
 const isUuid = value => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 const hexDigest = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
 const checked = result => { if (result.error) throw Object.assign(new Error(result.error.message), { code: result.error.code }); return result.data; };
-const layoutFingerprint = layout => JSON.stringify(layout?.sheets?.map(sheet => sheet.layers.map(({source,x,y,width,height,crop}) => [
-  source,x,y,width,height,crop?.left||0,crop?.top||0,crop?.right||0,crop?.bottom||0
-])));
+const layoutFingerprint = layout => JSON.stringify([
+  layout?.measurements, layout?.bleed,
+  layout?.sheets?.map(sheet => [sheet.side, sheet.layers.map(({source,x,y,width,height,crop}) => [
+    source,x,y,width,height,crop?.left||0,crop?.top||0,crop?.right||0,crop?.bottom||0
+  ])])
+]);
 const extension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
 async function validHeader(file) {
@@ -25,7 +28,8 @@ export function transferHandler({ createClient, env }) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     const enabled = env('MQD_TRANSFERS_ENABLED') ?? 'true';
     if (enabled !== 'true') return json({ error: 'Transfer ordering is unavailable.' }, 503);
-    if (request.method === 'GET') return json({ enabled: true, dtfSheetHeightInches: TRANSFERS['dtf-sheet'].heightInches });
+    const allOver = env('MQD_ALL_OVER_SUBLIMATION_ENABLED') === 'false' ? null : ALL_OVER_PRODUCTION;
+    if (request.method === 'GET') return json({ enabled: true, dtfSheetHeightInches: TRANSFERS['dtf-sheet'].heightInches, allOver });
     if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
     let client, orderId;
     const paths = [];
@@ -40,7 +44,7 @@ export function transferHandler({ createClient, env }) {
       if (!isUuid(guestToken)) return json({ error: 'Refresh to restart your cart session.' }, 401);
       if (raw.length > 100000) return json({ error: 'The layout is too large.' }, 400);
       let payload, layout;
-      try { payload = JSON.parse(raw); layout = transferLayout(payload); } catch (error) { return json({ error: error instanceof SyntaxError ? 'Invalid design layout.' : error.message }, 400); }
+      try { payload = JSON.parse(raw); layout = transferLayout(payload, allOver); } catch (error) { return json({ error: error instanceof SyntaxError ? 'Invalid design layout.' : error.message }, 400); }
       const id = payload.submissionToken;
       if (!isUuid(id)) return json({ error: 'Invalid upload request.' }, 400);
       const guestHash = await hexDigest(new TextEncoder().encode(guestToken));
@@ -65,14 +69,15 @@ export function transferHandler({ createClient, env }) {
         sources.push({ source, filename: 'artwork-' + source + '.' + extension[file.type], originalFilename: file.name.slice(0, 180), sha256: await hexDigest(await file.arrayBuffer()) });
       }
       const catalog = TRANSFERS[layout.sku], price = catalog.cents / 100;
-      const name = catalog.name + ' • ' + layout.inches + ' × ' + (layout.heightInches ?? layout.inches) + ' in';
+      const name = transferItemName(layout);
+      const quantity = layout.measurements ? 1 : layout.sheets.length;
       const transfers = { ...layout, sources, origin: 'top-left', layerOrder: 'bottom-to-top' };
       const orderOptions = [];
-      const design = { schemaVersion: 1, range: 'transfers', product: { id: layout.sku, name, price }, productionReady: false, transfers, orderOptions, totalQuantity: layout.sheets.length };
+      const design = { schemaVersion: 1, range: 'transfers', product: { id: layout.sku, name, price }, productionReady: false, transfers, orderOptions, totalQuantity: quantity };
       const prior = checked(await client.from('mqd_orders').select('id,order_number,status,guest_checkout_token_hash,user_id,is_test,design_json').eq('id', id).maybeSingle());
       const google = user?.app_metadata?.provider === 'google' || user?.app_metadata?.providers?.includes('google');
       const account = !sandbox && google ? user : null;
-      const result = order => ({ orderNumber: order.order_number, orderId: order.id, productName: name, productId: layout.sku, quantity: layout.sheets.length, price, sandboxTest: sandbox });
+      const result = order => ({ orderNumber: order.order_number, orderId: order.id, productName: name, productId: layout.sku, quantity, price, sandboxTest: sandbox });
       if (prior) {
         if (prior.guest_checkout_token_hash !== guestHash || prior.user_id !== (account?.id || null) || Boolean(prior.is_test) !== sandbox) return json({ error: 'This upload belongs to another session.' }, 403);
         if (prior.status !== 'submitted' || prior.design_json?.productionReady !== true || JSON.stringify(prior.design_json.transfers?.sources?.map(s => s.sha256)) !== JSON.stringify(sources.map(s => s.sha256)) || (prior.design_json.transfers?.heightInches ?? prior.design_json.transfers?.inches) !== (layout.heightInches ?? layout.inches) || layoutFingerprint(prior.design_json.transfers) !== layoutFingerprint(layout) || prior.design_json.transfers?.sku !== layout.sku) return json({ error: 'This upload cannot be reused. Try adding the design again.' }, 409);
@@ -80,10 +85,10 @@ export function transferHandler({ createClient, env }) {
       }
       const order = checked(await client.from('mqd_orders').insert({ id, user_id: account?.id || null, customer_email: account?.email || null, guest_checkout_token_hash: guestHash, is_test: sandbox, status: 'draft', product_id: layout.sku, product_name: name, product_price: price, engine_calibration: 'transfers-2d-v1', design_json: design, background_colors: {} }).select('id,order_number').single());
       orderId = order.id;
-      checked(await client.from('mqd_order_items').insert({ order_id: order.id, product_id: layout.sku, product_name: name, unit_price: price, quantity: layout.sheets.length, order_options: orderOptions }));
+      checked(await client.from('mqd_order_items').insert({ order_id: order.id, product_id: layout.sku, product_name: name, unit_price: price, quantity, order_options: orderOptions }));
       const bucket = client.storage.from('mqd-production');
       for (const [sheetIndex, sheet] of layout.sheets.entries()) {
-        const zone = 'sheet-' + (sheetIndex + 1);
+        const zone = sheet.side || 'sheet-' + (sheetIndex + 1);
         for (const layer of sheet.layers) {
           const source = sources[layer.source - 1], file = files[layer.source - 1];
           const path = order.id + '/transfers/' + zone + '/' + source.filename;

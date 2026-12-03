@@ -1,7 +1,7 @@
 export const labels = {
   'dtf-sheet': 'DTF gang sheets',
   'sublimation-square': 'Sublimation square',
-  'sublimation-all-over': 'All-over sublimation'
+  'sublimation-all-over': 'Full-graphic sublimation'
 };
 export const isTransfer = id => Object.hasOwn(labels, id);
 export const dtfCents = count => Math.floor(count / 3) * 2500 + count % 3 * 1000;

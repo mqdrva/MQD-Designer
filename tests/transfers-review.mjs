@@ -82,7 +82,7 @@ const asset=new File([png],'fixture.png',{type:'image/png'});
 const sheet={layers:[{x:0,y:0,width:3,height:3}]};
 function upload(sku,count,opts={}) {
   const form=new FormData();
-  form.append('payload',JSON.stringify({sku,sheets:Array.from({length:count},()=>opts.sheet||sheet),submissionToken:opts.submissionToken||crypto.randomUUID(),heightInches:opts.heightInches}));
+  form.append('payload',JSON.stringify({sku,sheets:Array.from({length:count},()=>opts.sheet||sheet),submissionToken:opts.submissionToken||crypto.randomUUID(),heightInches:opts.heightInches,measurements:opts.measurements}));
   form.append('guestToken',opts.guestToken||guestToken);
   for(let i=0;i<count;i++){form.append('asset',asset);form.append('assetMeta','{}');}
   return submit(new Request('https://test.invalid',{method:'POST',body:form}));
@@ -119,7 +119,10 @@ if(process.argv.includes('--serve')){
   };
   const enabled=await checkEnabled({SUPABASE_URL:'https://gsxuhpffgdffsqksrkrf.supabase.co'});
   assert.equal(enabled.status,200);
-  assert.equal((await enabled.json()).dtfSheetHeightInches,16);
+  const capabilities = await enabled.json();
+  assert.equal(capabilities.dtfSheetHeightInches,16);
+  assert.deepEqual(capabilities.allOver,{maxWidth:50,maxHeight:36,bleed:.5});
+  assert.equal((await (await checkEnabled({MQD_ALL_OVER_SUBLIMATION_ENABLED:'false'})).json()).allOver,null);
   assert.equal((await checkEnabled({SUPABASE_URL:'https://gsxuhpffgdffsqksrkrf.supabase.co',MQD_TRANSFERS_ENABLED:'false'})).status,503);
   assert.equal((await checkEnabled({SUPABASE_URL:'https://test.invalid',MQD_TRANSFERS_ENABLED:'false'})).status,503);
   const home=await fs.readFile(path.join(base,'custom-apparel.html'),'utf8');
@@ -136,8 +139,9 @@ if(process.argv.includes('--serve')){
     assert.ok(home.includes('/transfers.html?product='+sku+'#transferEditor'));
   }
   assert.ok(cards.includes('3 for $'+transfers.dtfCents(3)/100));
-  assert.ok(!cards.includes('data-transfer-product="sublimation-all-over"'));
-  assert.match(storefront,/data-transfer-product="sublimation-all-over"[^>]*>All-over sublimation · Preview only/);
+  assert.match(cards,/data-transfer-product="sublimation-all-over"[^>]*>Preview full-graphic sublimation/);
+  assert.match(cards,/Custom measurements · \$25 per front-and-back set/);
+  assert.ok(home.includes('/transfers.html?product=sublimation-all-over#transferEditor'));
   for(const designer of ['index.html','everyday.html']){
     assert.match(await fs.readFile(path.join(base,designer),'utf8'),/href="\/transfers\.html">Buy Transfers<\/a>/);
   }
@@ -214,5 +218,50 @@ if(process.argv.includes('--serve')){
   assert.equal((await checkout(request([bundleOrder.orderNumber]))).status,200);
   assert.equal(lastSession.subtotal,2500);
   assert.match(lastSession.data.line_items[0].price_data.product_data.name,/12 × 16 in • 3 individual sheets/);
-  console.log('PASS transfer uploads, storage, duplicate and unauthorized requests, mixed cart pricing, guest checkout, signed payment webhook, and paid order measurements with mocked Stripe.');
+  const custom = 'sublimation-all-over';
+  const measurements = {torsoWidth:24.25,shirtHeight:35,sleeveSpan:49};
+  const edgeArtwork = {layers:[{x:-.5,y:0,width:51,height:36}]};
+  assert.equal((await upload(custom,1,{measurements,sheet:edgeArtwork})).status,400);
+  assert.equal((await upload(custom,2,{measurements})).status,400);
+  for (const invalid of [
+    {...measurements,torsoWidth:49},
+    {...measurements,shirtHeight:35.01},
+    {...measurements,sleeveSpan:49.01},
+    {...measurements,torsoWidth:'24.25'}
+  ]) assert.equal((await upload(custom,2,{measurements:invalid,sheet:edgeArtwork})).status,400);
+  const customId=crypto.randomUUID();
+  const customResponse=await upload(custom,2,{measurements,sheet:edgeArtwork,submissionToken:customId});
+  assert.equal(customResponse.status,200,await customResponse.clone().text());
+  const customCart=await customResponse.json();
+  const customOrder=tables.mqd_orders.find(row=>row.id===customId);
+  const customItem=tables.mqd_order_items.find(row=>row.order_id===customId);
+  const layout=customOrder.design_json.transfers;
+  assert.equal(customCart.quantity,1);
+  assert.equal(customCart.price,25);
+  assert.equal(customItem.quantity,1);
+  assert.deepEqual(layout.measurements,measurements);
+  assert.deepEqual([layout.inches,layout.heightInches,layout.bleed],[50,36,.5]);
+  assert.deepEqual(layout.sheets.map(sheet=>sheet.side),['front','back']);
+  assert.deepEqual(tables.mqd_order_assets.filter(asset=>asset.order_id===customId).map(asset=>asset.zone_name),['front','back']);
+  assert.match(transferMeasurementsCsv(layout),/"front".*"print\/front.png"/);
+  assert.match(transferMeasurementsCsv(layout),/"back".*"print\/back.png"/);
+  assert.equal((await upload(custom,2,{measurements:{...measurements,torsoWidth:23},sheet:edgeArtwork,submissionToken:customId})).status,409);
+  assert.equal((await checkout(request([customCart.orderNumber,bundleOrder.orderNumber]))).status,200);
+  assert.equal(lastSession.subtotal,5000);
+  assert.match(lastSession.data.line_items.find(line=>line.price_data.product_data.metadata.product_id===custom).price_data.product_data.name,/24\.25 in torso.*35 in height.*49 in sleeve span.*1 front-and-back set/);
+  customItem.quantity=2;
+  assert.equal((await checkout(request([customCart.orderNumber]))).status,409);
+  customItem.quantity=1;
+  assert.equal((await checkout(request([customCart.orderNumber]))).status,200);
+  assert.equal(lastSession.subtotal,2500);
+  const customDelivery=JSON.stringify({id:'evt_custom_fixture',livemode:true,type:'checkout.session.completed',created:stamp,data:{object:{
+    id:'cs_live_mock_fixture',payment_status:'paid',metadata:{order_numbers:customCart.orderNumber},
+    amount_subtotal:2500,amount_total:2500+shipping.shippingCentsForQuantity(1),
+    total_details:{amount_shipping:shipping.shippingCentsForQuantity(1)}
+  }}});
+  const customSignature=createHmac('sha256',secret).update(stamp+'.'+customDelivery).digest('hex');
+  const customPaid=await webhook(new Request('https://test.invalid',{method:'POST',headers:{'stripe-signature':'t='+stamp+',v1='+customSignature},body:customDelivery}));
+  assert.equal(customPaid.status,200,await customPaid.clone().text());
+  assert.equal(classifyOwnerOrder(customOrder).payment_confirmed,true);
+  console.log('PASS transfer uploads, storage, mixed cart pricing, guest checkout, signed payment webhook, and paid order measurements including custom sublimation with mocked Stripe.');
 }

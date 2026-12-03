@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Custom DTF Gang Sheets &amp; Sublimation Transfers | MyMerchNow</title>
-<link rel="stylesheet" href="/v20/transfers.css?v=20261203-product-selection">
-<script type="module" src="/v20/transfers.js?v=20261203-product-selection"></script>
+<link rel="stylesheet" href="/v20/transfers.css?v=20261203-custom-sublimation">
+<script type="module" src="/v20/transfers.js?v=20261203-custom-sublimation"></script>
 
 <meta name="description" content="Design and order ready-to-press DTF gang sheets and square sublimation transfers. Upload your artwork, arrange your graphics and preview placement before checkout.">
 <meta name="robots" content="index,follow,max-image-preview:large">
@@ -29,7 +29,7 @@
 <h1>Buy Transfers</h1>
 <p class="transfer-lead">Ready-to-press transfers printed from your artwork.</p>
 <p id="reviewBanner" hidden>Local review · Test checkout only</p>
-<div id="products" class="products" aria-label="Orderable transfer products">
+<div id="products" class="products" aria-label="Transfer products">
   <article class="product">
     <h2>DTF Gang Sheets</h2>
     <p class="product-price">12 × 16 in <span> · </span> $10 each or 3 for $25</p>
@@ -42,17 +42,31 @@
     <p>Place your artwork and preview where it would go on a shirt.</p>
     <button class="primary" type="button" data-transfer-product="sublimation-square" aria-controls="transferEditor" aria-pressed="false">Design a sublimation square</button>
   </article>
+  <article class="product">
+    <h2>Full-Graphic Sublimation</h2>
+    <p class="product-price">Custom measurements · $25 per front-and-back set</p>
+    <p>Measure your shirt laid flat, then design both sides.</p>
+    <button id="allOverProduct" class="primary" type="button" data-transfer-product="sublimation-all-over" aria-controls="transferEditor" aria-pressed="false">Preview full-graphic sublimation</button>
+  </article>
 </div>
 <div class="transfer-notes">
   <p>We print the transfers. You press them. Garments are sold separately.</p>
-  <button class="preview-option" type="button" data-transfer-product="sublimation-all-over" aria-controls="transferEditor" aria-pressed="false">All-over sublimation · Preview only</button>
 </div>
 <div class="layout">
 <section class="panel" id="transferEditor" tabindex="-1" aria-labelledby="editorTitle">
 <h2 id="editorTitle">Design your transfer</h2>
 <p id="editorHelp"></p>
 <p id="transferSizeStatus" role="status" hidden>Ordering this DTF size is temporarily unavailable. You can still preview your design.</p>
-<label id="sizeField" hidden>Adult size <select id="size"><option>S</option><option>M</option><option>L</option><option>XL</option></select></label>
+<fieldset id="shirtMeasurements" hidden aria-describedby="measurementHelp">
+<legend>Measure your shirt laid flat</legend>
+<div class="measurement-fields">
+<label>Torso width <span>Across the body, under the sleeves</span><input id="torsoWidth" type="number" min=".01" step=".01" inputmode="decimal" placeholder="inches"></label>
+<label>Shirt height <span>Top of the collar to the bottom hem</span><input id="shirtHeight" type="number" min=".01" step=".01" inputmode="decimal" placeholder="inches"></label>
+<label>Sleeve span <span>Outer edge to outer edge, sleeves flat</span><input id="sleeveSpan" type="number" min=".01" step=".01" inputmode="decimal" placeholder="inches"></label>
+</div>
+<p id="measurementHelp" role="status"></p>
+</fieldset>
+<label id="printAreaToggle" hidden><input id="showPrintArea" type="checkbox"> Show full print sheet, including bleed</label>
 <div id="sheets" class="sheets" aria-label="Print areas"></div>
 <div class="tools">
 <label class="button">Upload artwork<input id="artwork" type="file" disabled accept="image/png,image/jpeg,image/webp" multiple></label>
@@ -83,6 +97,7 @@
 <ul id="layers" aria-label="Graphics on this print area, top layer first"></ul>
 <div id="layerActions" class="controls" hidden>
 <button id="duplicate" type="button">Duplicate</button>
+<button id="fitPrintArea" type="button" hidden>Fit to print area</button>
 <button id="openCrop" type="button">Crop</button>
 <button id="forward" type="button">Move forward</button>
 <button id="backward" type="button">Move backward</button>
@@ -95,6 +110,7 @@
 <label>Width <input id="width" type="number" step=".1" inputmode="decimal"></label>
 </div>
 <p id="status" role="status" aria-live="polite"></p>
+<p id="allOverOrderHelp" hidden>Add a graphic that covers the full print area on both sides. Select a layer and choose Fit to print area.</p>
 <p id="quote"></p>
 <button class="primary" id="add" type="button">Add to cart</button>
 </section>
