@@ -44,3 +44,19 @@
 .homepage-halloween-promo img{display:block;width:100%;height:auto}
 .homepage-halloween-promo:focus-visible{outline:3px solid #ffb65c;outline-offset:3px}
 @media(max-width:760px){.homepage-media-row{grid-template-columns:minmax(0,340px)}}
+
+.landing-page .site-header nav :is(.apparel-nav-link,.transfer-nav-link){display:inline-flex;align-items:center;justify-content:center;min-height:44px}
+.landing-page .site-header nav .transfer-nav-link{font-weight:800;color:#833100;background:#fff0e5;border-color:#e9bc9f}
+.landing-page .site-header nav .transfer-nav-link:hover{background:#ffe0c8}
+.home-transfers{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(180px,.65fr);gap:clamp(1rem,4vw,3rem);align-items:center;background:#fff8f2}
+.home-transfers h2{margin-top:0}
+.home-transfers p{margin:.45rem 0 1.1rem}
+.home-transfer-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+.home-transfer-links a{display:grid;gap:.2rem;align-content:start;padding:.75rem;border:1px solid #e3c4ad;border-radius:10px;color:#833100;background:white;line-height:1.35;text-decoration:none}
+.home-transfer-links a:hover strong,.home-transfer-links a:focus-visible strong{text-decoration:underline;text-underline-offset:3px}
+.home-transfer-links span{font-size:.9rem;color:#39312c}
+.home-transfers figure{margin:0;text-align:center}
+.home-transfers img{display:block;margin:auto;width:min(100%,210px);height:auto;border-radius:8px;border:1px solid #e3c4ad}
+.home-transfers figcaption{margin-top:.45rem;font-size:.8rem;color:#5d5148}
+@media(max-width:620px){.landing-page .site-header nav :is(.apparel-nav-link,.transfer-nav-link){order:-2}.home-transfers{grid-template-columns:1fr}.home-transfers figure{justify-self:start;text-align:left}.home-transfers img{margin:0;width:135px}}
+@media(max-width:360px){.home-transfer-links{grid-template-columns:1fr}}

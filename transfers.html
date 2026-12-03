@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Custom DTF Gang Sheets &amp; Sublimation Transfers | MyMerchNow</title>
-<link rel="stylesheet" href="/v20/transfers.css?v=dtf-12x16">
-<script type="module" src="/v20/transfers.js?v=dtf-12x16"></script>
+<link rel="stylesheet" href="/v20/transfers.css?v=20261203-product-selection">
+<script type="module" src="/v20/transfers.js?v=20261203-product-selection"></script>
 
 <meta name="description" content="Design and order ready-to-press DTF gang sheets and square sublimation transfers. Upload your artwork, arrange your graphics and preview placement before checkout.">
 <meta name="robots" content="index,follow,max-image-preview:large">
@@ -15,23 +15,40 @@
 <meta property="og:title" content="Custom DTF Gang Sheets &amp; Sublimation Transfers | MyMerchNow">
 <meta property="og:description" content="Design and order ready-to-press DTF gang sheets and square sublimation transfers. Upload your artwork, arrange your graphics and preview placement before checkout.">
 <meta property="og:url" content="https://mymerchnow.app/transfers.html">
-<meta property="og:image" content="https://mymerchnow.app/assets/brand-logo.png">
-<meta property="og:image:alt" content="MyMerchNow logo">
+<meta property="og:image" content="https://mymerchnow.app/assets/transfer-editor-example.png">
+<meta property="og:image:alt" content="Example of a DTF gang sheet layout in the MyMerchNow editor">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Custom DTF Gang Sheets &amp; Sublimation Transfers | MyMerchNow">
 <meta name="twitter:description" content="Design and order ready-to-press DTF gang sheets and square sublimation transfers. Upload your artwork, arrange your graphics and preview placement before checkout.">
-<meta name="twitter:image" content="https://mymerchnow.app/assets/brand-logo.png">
+<meta name="twitter:image" content="https://mymerchnow.app/assets/transfer-editor-example.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","@id":"https://mymerchnow.app/transfers.html#webpage","url":"https://mymerchnow.app/transfers.html","name":"Buy Custom Printed Transfers","description":"Design and order ready-to-press DTF gang sheets and square sublimation transfers. Upload your artwork, arrange your graphics and preview placement before checkout.","isPartOf":{"@type":"WebSite","name":"MyMerchNow","url":"https://mymerchnow.app/"}}</script>
 </head>
 <body>
 <header><a href="/custom-apparel.html"><img src="/assets/brand-logo.png" alt="MyMerchNow home"></a><a href="/index.html">Shirt designer</a><a href="#transferCart" id="cartLink">Cart (0)</a></header>
 <main>
 <h1>Buy Transfers</h1>
-<p>Ready-to-press printed transfers: 12 × 16-inch DTF gang sheets and 15 × 15-inch sublimation squares. Upload your artwork and arrange graphics within the print area. Shirt previews show placement. Garments are sold separately.</p>
+<p class="transfer-lead">Ready-to-press transfers printed from your artwork.</p>
 <p id="reviewBanner" hidden>Local review · Test checkout only</p>
-<div id="products" class="products" aria-label="Transfer products"></div>
+<div id="products" class="products" aria-label="Orderable transfer products">
+  <article class="product">
+    <h2>DTF Gang Sheets</h2>
+    <p class="product-price">12 × 16 in <span> · </span> $10 each or 3 for $25</p>
+    <p>Arrange multiple graphics on a sheet. A three-pack contains three individual sheets.</p>
+    <button class="primary" type="button" data-transfer-product="dtf-sheet" aria-controls="transferEditor" aria-pressed="true">Design a DTF sheet</button>
+  </article>
+  <article class="product">
+    <h2>Sublimation Squares</h2>
+    <p class="product-price">15 × 15 in <span> · </span> $10 each</p>
+    <p>Place your artwork and preview where it would go on a shirt.</p>
+    <button class="primary" type="button" data-transfer-product="sublimation-square" aria-controls="transferEditor" aria-pressed="false">Design a sublimation square</button>
+  </article>
+</div>
+<div class="transfer-notes">
+  <p>We print the transfers. You press them. Garments are sold separately.</p>
+  <button class="preview-option" type="button" data-transfer-product="sublimation-all-over" aria-controls="transferEditor" aria-pressed="false">All-over sublimation · Preview only</button>
+</div>
 <div class="layout">
-<section class="panel" aria-labelledby="editorTitle">
+<section class="panel" id="transferEditor" tabindex="-1" aria-labelledby="editorTitle">
 <h2 id="editorTitle">Design your transfer</h2>
 <p id="editorHelp"></p>
 <p id="transferSizeStatus" role="status" hidden>Ordering this DTF size is temporarily unavailable. You can still preview your design.</p>
