@@ -73,7 +73,8 @@ function render(refresh=true){
   for(const [name,pane] of Object.entries(panes))pane?.classList.toggle('mobile-active',mobile.matches&&(name===paneName||(active==='canvas'&&name==='control'&&sheetOpen)));
   for(const tab of tabs){const selected=tab.dataset.mobilePane===active;tab.classList.toggle('active',selected);tab.setAttribute('aria-selected',String(selected));}
   if(panes.control?.firstChild!==sheetHead)panes.control?.prepend(sheetHead);
-  sheetTitle.textContent=sheetPanel==='edit'?'Edit selected layer':sheetPanel==='background'?'Background':sheetPanel==='more'?'Artwork & tools':'Layers';
+  const guided=document.body.classList.contains('shopping-guided')&&!document.body.classList.contains('shopping-advanced');
+  sheetTitle.textContent=guided&&['edit','layers'].includes(sheetPanel)?'Business details':sheetPanel==='edit'?'Edit selected layer':sheetPanel==='background'?'Background':sheetPanel==='more'?'Artwork & tools':'Layers';
   editButton.setAttribute('aria-expanded',String(sheetOpen&&sheetPanel==='edit'));
   studio.querySelectorAll('[data-studio-action]').forEach(button=>button.setAttribute('aria-pressed',String(sheetOpen&&button.dataset.studioAction===sheetPanel)));
   if(!mobile.matches||!refresh)return;

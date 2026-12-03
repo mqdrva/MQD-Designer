@@ -2,3 +2,5 @@
 .shopping-services{max-width:1180px;margin:auto;padding:20px}.shopping-guided:not(.shopping-advanced) #sidebarPanelDesign>.add-grid,.shopping-guided:not(.shopping-advanced) #sidebarPanelDesign>.section,.shopping-guided:not(.shopping-advanced) .editor-toolbar{display:none}.shopping-guided #templateCustomize{margin-top:0!important}.shopping-save{margin:0}.shopping-guided .sidebar-ux-tab{font-size:14px}
 
 .shopping-guided:not(.shopping-advanced) [data-studio-action=image],.shopping-guided:not(.shopping-advanced) [data-studio-action=text],.shopping-guided:not(.shopping-advanced) [data-studio-action=background]{display:none}
+
+.shopping-real-shirt{grid-column:1/-1;margin:0;display:grid;grid-template-columns:120px 1fr;align-items:center;gap:16px;font-weight:600}.shopping-examples .shopping-real-shirt img{aspect-ratio:1;object-fit:cover;border-radius:12px}.shopping-real-shirt figcaption{font-size:14px}

@@ -13,6 +13,7 @@
   }
 
   function track(name, data) {
+    if(new URLSearchParams(window.location.search).get('mqdStripeTest')==='1'&&!name.startsWith('Test '))name='Test '+name;
     const payload = cleanData({...data,device:window.matchMedia?.('(max-width: 760px)').matches?'mobile':'desktop'});
     try {
       if (typeof window.va === 'function') {

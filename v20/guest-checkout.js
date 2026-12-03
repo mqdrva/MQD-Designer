@@ -331,6 +331,7 @@ async function runGuestCheckout(button){
     if(!response.ok||!result.url||(TEST_MODE&&result.test!==true)){window.mqdAnalytics?.track('Checkout Failed',{stage:'response'});alert(checkoutFailureMessage(result,response.status));return;}
     window.mqdAnalytics?.track('Checkout Opened',{flow:'guest'});window.location.assign(result.url);
   }catch(error){
+    window.mqdAnalytics?.track('Checkout Failed',{stage:'connection_or_validation',flow:'guest'});
     console.error(TEST_MODE?'MQD sandbox checkout failed':'MQD guest checkout failed',error);
     alert(error?.message||(TEST_MODE?'Stripe sandbox checkout could not connect.':'Secure checkout could not connect. Your cart is safe on this device.'));
   }finally{
