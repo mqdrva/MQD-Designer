@@ -142,3 +142,5 @@ window.addEventListener('mqd:sidebar-changed',event=>{
   else if(active==='order'){active='canvas';render();}
 });
 render();
+
+window.addEventListener('mqd:template-loaded',()=>{const button=studio.querySelector('[data-studio-action=layers]');if(button)button.textContent='Business details';if(mobile.matches)setSheet('layers');});

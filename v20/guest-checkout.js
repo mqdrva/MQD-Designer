@@ -190,7 +190,7 @@ function submitGuestForm(upload,signal){
     try{xhr.send(body);}catch(error){finish(error);}
   });
 }
-async function buildGuestSubmission(payload){
+async function buildGuestSubmission(payload,{capturePreview=true}={}){
   const form=new FormData();
   for(const [zone,state] of Object.entries(payload.design?.zones||{})){
     for(const layer of state.layers||[]){
@@ -216,7 +216,7 @@ async function buildGuestSubmission(payload){
       }
     }
   }
-  const mockup=await mockupBlob();
+  const mockup=capturePreview?await mockupBlob():null;
   if(mockup)form.append('mockup',mockup,(payload.product?.id||'product')+'-mockup.png');
   const clean=structuredClone(payload);
   delete clean.designId;
@@ -254,6 +254,7 @@ async function addGuestToCart(button){
       const detail=[result.error||result.message,result.stage&&`stage: ${result.stage}`].filter(Boolean).join(' · ');
       throw new Error(detail||`Guest order submission failed (${response.status})`);
     }
+    const draftKey='cart:'+crypto.randomUUID();await window.MQDShoppingDrafts?.save(draftKey,payload);
     const items=cartItems();
     items.push({
       designId:null,
@@ -267,14 +268,14 @@ async function addGuestToCart(button){
       pendingSync:false,
       guest:true,
       sandboxTest:TEST_MODE,
-      draftKey:null,
+      draftKey,
       backendError:''
     });
-    writeCart(items);
+    writeCart(items);window.mqdAnalytics?.track('Item Added',{product:payload.product.id,quantity:payload.totalQuantity,flow:'guest'});
     button.textContent='Added ✓';
     setTimeout(()=>{if(!button.disabled)button.textContent=original;},1200);
   }catch(error){
-    console.error('MQD guest add-to-cart failed',error);
+    window.mqdAnalytics?.track('Cart Add Failed',{flow:'guest'});console.error('MQD guest add-to-cart failed',error);
     button.textContent=original;
     alert('Could not add this design to the cart: '+(error?.name==='AbortError'?'The upload took too long. Your design is still on this page; check your connection and try again.':error?.message||String(error)));
   }finally{
@@ -296,7 +297,7 @@ function checkoutFailureMessage(result,status){
   return reference?`${base}\n\nSupport reference: ${reference}`:base;
 }
 async function runGuestCheckout(button){
-  if(checkoutBusy)return;
+  if(checkoutBusy||window.MQDShoppingCartBusy)return;
   checkoutBusy=true;
   const cartButton=document.getElementById('cartButton');
   const original=button.textContent;
@@ -327,8 +328,8 @@ async function runGuestCheckout(button){
       body:JSON.stringify({orderNumbers:items.map(item=>item.orderNumber),checkoutToken:state.token,guestToken:guestToken()})
     });
     const result=await response.json().catch(()=>({}));
-    if(!response.ok||!result.url||(TEST_MODE&&result.test!==true)){alert(checkoutFailureMessage(result,response.status));return;}
-    window.location.assign(result.url);
+    if(!response.ok||!result.url||(TEST_MODE&&result.test!==true)){window.mqdAnalytics?.track('Checkout Failed',{stage:'response'});alert(checkoutFailureMessage(result,response.status));return;}
+    window.mqdAnalytics?.track('Checkout Opened',{flow:'guest'});window.location.assign(result.url);
   }catch(error){
     console.error(TEST_MODE?'MQD sandbox checkout failed':'MQD guest checkout failed',error);
     alert(error?.message||(TEST_MODE?'Stripe sandbox checkout could not connect.':'Secure checkout could not connect. Your cart is safe on this device.'));
@@ -399,3 +400,11 @@ if(TEST_MODE){
   else showTestModeUI();
 }
 window.MQDGuestCheckout={enabled:true,testMode:TEST_MODE};
+
+// Reuse the existing authenticated guest submission contract; retain the old cart on failure.
+window.MQDGuestCart={async replace(payload){
+ const form=await buildGuestSubmission(payload,{capturePreview:false});
+ const upload=needsMaterializedUpload()?await encodeGuestForm(form):form;
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),90000);
+ try{const response=await submitGuestForm(upload,controller.signal),result=await response.json();if(!response.ok||!result.ok||!result.orderNumber)throw new Error('Cart changes could not be saved. Your previous item is retained.');return result;}finally{clearTimeout(timeout);}
+}};

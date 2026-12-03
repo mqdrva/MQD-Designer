@@ -1,3 +1,4 @@
+import {validateCartOptions} from './shopping-cart.js';
 import {cartLineTotals,isTransfer} from './transfers-cart.js';
 import {remainingTemplateFields} from './template-contract.js';
 import {loadSelectedTemplate} from './template-designer.js';
@@ -119,6 +120,7 @@ function renderOrderOptions(){
   }else{
     note.textContent='This item uses quantity only.';
   }
+  if(!document.getElementById('shoppingOrderActions')){const actions=document.createElement('div');actions.id='shoppingOrderActions';actions.className='shopping-next';const addButton=document.createElement('button');addButton.type='button';addButton.className='btn orange';addButton.textContent='Add to Cart';addButton.onclick=()=>document.getElementById('addToCart')?.click();const cartButton=document.createElement('button');cartButton.type='button';cartButton.className='btn';cartButton.textContent='View cart';cartButton.onclick=()=>document.getElementById('cartButton')?.click();actions.append(addButton,cartButton);section.append(actions);const original=document.getElementById('addToCart');if(original)new MutationObserver(()=>{addButton.disabled=original.disabled;addButton.textContent=original.textContent;}).observe(original,{attributes:true,attributeFilter:['disabled'],childList:true,subtree:true,characterData:true});}
   renderOrderSummary();
 }
 
@@ -232,6 +234,35 @@ async function savePayloadToDrafts(key,payload){
   });
 }
 
+// Device recovery shares the existing durable artwork store and full-resolution snapshot path.
+let shoppingSaveTimer,shoppingSaveReady=false,shoppingSaveQueue=Promise.resolve(),shoppingLastSnapshot='';
+function shoppingDraftKey(){const q=new URLSearchParams(location.search);return 'shopping:'+ (q.get('template')||q.get('templateDemo')||'scratch')+':'+(q.get('templateVersion')||'');}
+function shoppingSaveStatus(message){let el=$('shoppingSaveStatus');if(!el){el=document.createElement('p');el.id='shoppingSaveStatus';el.className='shopping-save';el.setAttribute('role','status');$('app')?.before(el);if(!el.isConnected)document.querySelector('header')?.after(el);}el.textContent=message;return el;}
+function saveShoppingDraft(){
+ clearTimeout(shoppingSaveTimer);if(!shoppingSaveReady||!window.MQDDesigner?.exportDesign)return shoppingSaveQueue;
+ const payload=window.MQDDesigner.exportDesign();const selection=validateOrderOptions();if(selection.ok){payload.orderOptions=selection.options;payload.totalQuantity=selection.options.reduce((n,x)=>n+x.quantity,0);}
+ const signature=JSON.stringify({...payload,savedAt:null});if(signature===shoppingLastSnapshot)return shoppingSaveQueue;
+ shoppingSaveStatus('Saving on this device…');
+ shoppingSaveQueue=shoppingSaveQueue.catch(()=>{}).then(async()=>{await savePayloadToDrafts(shoppingDraftKey(),await persistentDesignSnapshot(payload));shoppingLastSnapshot=signature;shoppingSaveStatus('Saved on this device · Use Save Design to keep it in your account.');}).catch(()=>{shoppingSaveStatus('Device save failed. Keep this page open and use Save Design.');});return shoppingSaveQueue;
+}
+function scheduleShoppingSave(){if(!shoppingSaveReady)return;clearTimeout(shoppingSaveTimer);shoppingSaveTimer=setTimeout(saveShoppingDraft,700);}
+async function hydrateShoppingDraft(saved){const payload=await hydrateLibraryArtwork(saved);await Promise.all(Object.values(payload.design?.zones||{}).flatMap(state=>(state.layers||[]).filter(l=>l.type==='image'&&l.src).map(l=>new Promise((resolve,reject)=>{const image=new Image();image.crossOrigin='anonymous';image.onload=()=>{l.image=image;resolve();};image.onerror=()=>reject(new Error('Artwork could not be restored. Your backup is retained.'));image.src=l.src;}))));return payload;}
+async function startShoppingRecovery(){
+ if(currentDesignRecoveryId())return;
+ const saved=await loadCartDraft(shoppingDraftKey()).catch(()=>null);
+ const restore=async()=>{shoppingSaveReady=false;const payload=await hydrateShoppingDraft(saved);await window.MQDDesigner.loadDesign(payload,{notify:false});if(payload.orderOptions?.length){renderOrderOptions();$('orderOptionRows').replaceChildren(...payload.orderOptions.map(o=>makeOrderOptionRow(o.size,o.quantity)));renderOrderSummary();}shoppingSaveReady=true;shoppingSaveStatus('Restored your saved device draft.');};
+ if(saved?.design&&saved?.product){
+  if(new URLSearchParams(location.search).has('template'))await restore();
+  else{const status=shoppingSaveStatus('A saved device draft is available. '),button=document.createElement('button');button.className='btn';button.textContent='Resume saved draft';button.onclick=()=>restore().catch(()=>shoppingSaveStatus('Could not restore the draft. Your backup is retained.'));status.append(button);}
+ }
+ shoppingSaveReady=true;
+ window.addEventListener('mqd:selection-changed',scheduleShoppingSave);
+ for(const event of ['input','change','pointerup'])document.getElementById('app')?.addEventListener(event,scheduleShoppingSave);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)void saveShoppingDraft();});
+ window.addEventListener('pagehide',()=>{void saveShoppingDraft();});
+}
+
+window.MQDShoppingDrafts={save:savePayloadToDrafts,read:loadCartDraft};
 function accountUser(){return currentSession?.user||null;}
 window.MQDCustomerAuth={
   getAccessToken:async()=>{
@@ -641,9 +672,10 @@ async function runCartSync(draftKey,payload){
     const saved=await saveCartCloudDesign(payload,payload.designId,{preview});
     const result=await submitDesignToBackend(saved.cloudPayload,{retry:true,mockup:null});
     if(!result?.orderNumber||!result?.designId)throw new Error('The upload did not return an order reference.');
+    window.mqdAnalytics?.track('Item Added',{product:payload.product.id,quantity:payload.totalQuantity});
     patchCartItem(draftKey,{designId:result.designId,orderNumber:result.orderNumber,pendingSync:false,syncing:false,backendError:''});
   }catch(error){
-    console.warn('MQD cart background sync deferred:',error);
+    window.mqdAnalytics?.track('Cart Add Failed',{flow:'account'});console.warn('MQD cart background sync deferred:',error);
     const message=error?.message||String(error);
     patchCartItem(draftKey,{pendingSync:true,syncing:false,backendError:localSaveError?message+' · Local backup: '+localSaveError:message});
   }finally{
@@ -789,7 +821,7 @@ function renderCart(){
     const quantity=Number(item.totalQuantity)||1;
     const options=(item.orderOptions||[]).map(option=>`<span>${escapeHtml(option.size||'Item')} × ${Number(option.quantity)||1}</span>`).join('');
     const syncState=item.syncing?'<div class="cart-sync pending">Syncing design…</div>':item.pendingSync?'<div class="cart-sync pending">Saved locally · sync required before checkout</div>':'<div class="cart-sync ready">Ready for checkout</div>';
-    return `<article class="cart-item"><div class="cart-item-main"><div class="cart-item-heading"><h3>${escapeHtml(item.productName||'Custom product')}</h3><strong>$${(lineTotals[index]/100).toFixed(2)}</strong></div><div class="cart-item-options">${options||`<span>${isTransfer(item.productId)?'Individual sheets':'Quantity'} × ${quantity}</span>`}</div><div class="cart-reference">Ref: ${escapeHtml(item.orderNumber||'Pending')}</div>${syncState}</div><button class="btn danger cart-remove" type="button" data-cart-remove="${index}" aria-label="Remove ${escapeHtml(item.productName||'item')} from cart">Remove</button></article>`;
+    return `<article class="cart-item"><div class="cart-item-main"><div class="cart-item-heading"><h3>${escapeHtml(item.productName||'Custom product')}</h3><strong>$${(lineTotals[index]/100).toFixed(2)}</strong></div><div class="cart-item-options">${options||`<span>${isTransfer(item.productId)?'Individual sheets':'Quantity'} × ${quantity}</span>`}</div><div class="cart-reference">Ref: ${escapeHtml(item.orderNumber||'Pending')}</div>${syncState}${item.draftKey&&!item.pendingSync&&!isTransfer(item.productId)?`<button class="btn" type="button" data-cart-edit="${index}">Edit sizes &amp; quantities</button>`:''}</div><button class="btn danger cart-remove" type="button" data-cart-remove="${index}" aria-label="Remove ${escapeHtml(item.productName||'item')} from cart">Remove</button></article>`;
   }).join('');
   empty?.classList.toggle('hidden',items.length>0);
   footer?.classList.toggle('hidden',items.length===0);
@@ -798,9 +830,34 @@ function renderCart(){
   if($('cartShippingLabel'))$('cartShippingLabel').textContent=`Shipping (${totals.shippingTier})`;
   if($('cartShipping'))$('cartShipping').textContent=`$${totals.shipping.toFixed(2)}`;
   if($('cartTotal'))$('cartTotal').textContent=`$${totals.total.toFixed(2)}`;
-  if(checkout){checkout.disabled=!items.length||cartSyncInProgress;checkout.textContent=items.some(item=>item.pendingSync)?'Sync & Checkout':'Secure Checkout';}
+  if(checkout){checkout.disabled=!items.length||cartSyncInProgress;checkout.textContent=items.some(item=>item.pendingSync)?'Sync & Checkout':isPermanentUser()?'Secure Checkout':'Guest Checkout';}
   if(clear)clear.disabled=!items.length||cartSyncInProgress;
 }
+
+async function replaceShoppingAccountItem(payload){const saved=await saveCartCloudDesign(payload,payload.designId,{preview:null});return submitDesignToBackend(saved.cloudPayload,{retry:true,mockup:null});}
+function editShoppingCart(index){
+ const original=cartItems()[index];if(!original?.draftKey||original.pendingSync)return;
+ const article=$('cartList').children[index];if(article.querySelector('form'))return;
+ const sizes=['hat','mask'].includes(original.productId)?[]:original.productId==='shorts'?['S','M','L','XL','2XL','3XL']:['S','M','L','XL','2XL','3XL','4XL','5XL'];
+ const form=document.createElement('form');form.className='shopping-cart-edit';const rows=document.createElement('div');
+ function addRow(option){const row=document.createElement('div');row.className='shopping-cart-edit';const select=document.createElement('select');select.setAttribute('aria-label','Cart size');for(const size of sizes){const o=document.createElement('option');o.textContent=size;select.append(o);}select.value=option.size||sizes[0];select.hidden=!sizes.length;const input=document.createElement('input');input.type='number';input.min=1;input.max=99;input.step=1;input.value=option.quantity||1;input.setAttribute('aria-label','Cart quantity');const remove=document.createElement('button');remove.type='button';remove.textContent='Remove size';remove.onclick=()=>row.remove();row.append(select,input,remove);rows.append(row);}
+ (original.orderOptions||[{size:null,quantity:original.totalQuantity}]).forEach(addRow);
+ const add=document.createElement('button');add.type='button';add.textContent='Add size';add.hidden=!sizes.length;add.onclick=()=>addRow({});
+ const save=document.createElement('button');save.className='btn orange';save.textContent='Save cart changes';const cancel=document.createElement('button');cancel.type='button';cancel.className='btn';cancel.textContent='Cancel';cancel.onclick=()=>form.remove();const status=document.createElement('p');status.setAttribute('role','status');form.append(rows,add,save,cancel,status);article.querySelector('.cart-item-main').append(form);
+ form.onsubmit=async event=>{event.preventDefault();if(window.MQDShoppingCartBusy)return;
+  try{if(!!original.sandboxTest!==(new URLSearchParams(location.search).get('mqdStripeTest')==='1'))throw new Error('Reopen this cart in its original checkout mode before editing.');const options=validateCartOptions([...rows.children].map(r=>({size:r.querySelector('select').value,quantity:r.querySelector('input').value})),sizes);
+   window.MQDShoppingCartBusy=true;save.disabled=true;cancel.disabled=true;$('checkoutCart').disabled=true;status.textContent='Saving your changes…';
+   const payload=await loadCartDraft(original.draftKey);if(!payload?.design)throw new Error('This device does not have the artwork backup. Reopen your saved design to update this item.');
+   payload.orderOptions=options;payload.totalQuantity=options.reduce((n,o)=>n+o.quantity,0);payload.product.price=priceFor(payload.product.id,payload.product.price);payload.designId=crypto.randomUUID();
+   const result=original.guest?await window.MQDGuestCart.replace(payload):await replaceShoppingAccountItem(payload);
+   if(!result?.orderNumber)throw new Error('The updated item did not return an order reference. Your previous cart is retained.');
+   const draftKey='cart:'+crypto.randomUUID();await savePayloadToDrafts(draftKey,payload);
+   const items=cartItems(),position=items.findIndex(i=>i.orderNumber===original.orderNumber);if(position<0)throw new Error('The cart changed. Your original artwork backup is retained.');
+   items[position]={...original,draftKey,orderNumber:result.orderNumber,designId:result.designId||null,orderOptions:options,totalQuantity:payload.totalQuantity,price:payload.product.price};saveCart(items);updateCartButton();renderCart();window.mqdAnalytics?.track('Cart Updated',{product:payload.product.id,quantity:payload.totalQuantity});
+  }catch(error){status.textContent=error.message;window.mqdAnalytics?.track('Cart Update Failed',{});}finally{window.MQDShoppingCartBusy=false;save.disabled=false;cancel.disabled=false;$('checkoutCart').disabled=false;}
+ };
+}
+document.addEventListener('click',event=>{const button=event.target.closest?.('[data-cart-edit]');if(button)editShoppingCart(Number(button.dataset.cartEdit));});
 
 function removeCartItem(index){
   const items=cartItems();
@@ -820,7 +877,7 @@ function clearCart(){
 }
 
 async function checkoutCart(){
-  if(cartSyncInProgress)return;
+  if(cartSyncInProgress||window.MQDShoppingCartBusy)return;
   let items=cartItems();
   if(!items.length){renderCart();return;}
   if(items.some(item=>item.pendingSync)){
@@ -860,8 +917,8 @@ async function checkoutCart(){
       body:JSON.stringify({orderNumbers:items.map(x=>x.orderNumber),checkoutToken:checkoutState.token})
     });
     const result=await response.json().catch(()=>({}));
-    if(!response.ok||!result.url){alert(checkoutFailureMessage(result,response.status));return;}
-    window.location.assign(result.url);
+    if(!response.ok||!result.url){window.mqdAnalytics?.track('Checkout Failed',{stage:'response'});alert(checkoutFailureMessage(result,response.status));return;}
+    window.mqdAnalytics?.track('Checkout Opened',{flow:'account'});window.location.assign(result.url);
   }catch(error){
     console.error(error);
     alert('Secure checkout could not connect. Your cart and saved designs are safe. Check your internet connection and try again.');
@@ -1048,7 +1105,7 @@ async function restoreAuthFromRedirect(){
   return {session,callbackError};
 }
 async function backupTemplateForSignIn(){
-  if(!window.MQDDesigner?.exportDesign?.()?.design?.template)return;
+  if(!window.MQDDesigner?.exportDesign)return;
   const payload=await persistentDesignSnapshot(await captureDesignJSON());
   let id=currentDesignRecoveryId();if(!id||!await authDesignRecovery.update(id,payload,accountUser()))id=await authDesignRecovery.prepare(payload);
   pendingDesignSaveId=id;sessionStorage.setItem(AUTH_SAVE_MARKER,pendingDesignSaveId);
@@ -1164,9 +1221,9 @@ window.addEventListener('DOMContentLoaded',()=>{
     try{let row=accountDesigns.find(x=>x.id===item.dataset.designId);if(!row){const {data,error}=await supabase.from('customer_designs').select('*').eq('id',item.dataset.designId).single();if(error)throw error;row=data;}await buyAgain(row);}catch(err){console.error(err);alert(err.message);}finally{button.disabled=false;}
   });
   updateCartButton();
-  void loadSelectedTemplate({onLoad:()=>{activeCloudDesign=null;}}).catch(error=>alert(error.message));
+  void loadSelectedTemplate({onLoad:()=>{activeCloudDesign=null;}}).then(startShoppingRecovery).catch(error=>alert(error.message));
   restoreAuthFromRedirect().then(({session,callbackError})=>{
-    void completeAuth(session).catch(console.error);
+    void completeAuth(session).then(()=>{if(new URLSearchParams(location.search).has('openDesigns'))openCustomerAccount();}).catch(console.error);
     if(new URLSearchParams(location.search).get('signIn')==='try-on'&&!isPermanentUser()){
       openAuth('Sign in with Google or Email to use virtual try-on. After signing in, return to the try-on tab. Guest checkout does not unlock virtual try-on.');
     }
