@@ -257,7 +257,7 @@ async function startShoppingRecovery(){
  }
  shoppingSaveReady=true;
  window.addEventListener('mqd:selection-changed',scheduleShoppingSave);
- for(const event of ['input','change','pointerup'])document.getElementById('app')?.addEventListener(event,scheduleShoppingSave);
+ for(const event of ['input','change','pointerup'])document.querySelector('.app')?.addEventListener(event,scheduleShoppingSave);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)void saveShoppingDraft();});
  window.addEventListener('pagehide',()=>{void saveShoppingDraft();});
 }
