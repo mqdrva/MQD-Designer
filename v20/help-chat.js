@@ -1,3 +1,4 @@
+import {BUY_TRANSFERS_URL,FULL_GRAPHIC_URL,MEASUREMENT_QUESTION,transferHelpAnswer} from './help-transfer-answers.js?v=20261204';
 import {validateDesignRequest} from './design-request-contract.js';
 const CHAT_STORAGE_KEY='mqd-help-chat-v1';
 const state={open:false,busy:false,messages:[]};
@@ -26,7 +27,8 @@ function saveState(){
 function currentContext(){
   return{
     page:location.pathname,
-    product:document.querySelector('#productSelect option:checked')?.textContent||'',
+    product:document.querySelector('[data-transfer-product][aria-pressed="true"]')?.dataset.transferProduct
+      ||document.querySelector('#productSelect option:checked')?.textContent||'',
     zone:document.querySelector('#zoneName')?.textContent||'',
     mobile:matchMedia('(max-width:850px)').matches
   };
@@ -42,12 +44,20 @@ function renderMessages(){
   list.innerHTML='';
   if(!state.messages.length){
     const welcome=el('div',{class:'mqd-help-msg assistant'});
-    welcome.textContent='Hi! I’m MQD Help. Ask me how to use the designer, upload artwork, download a mockup, checkout, shipping, or returns.';
+    welcome.textContent='Hi! I’m MQD Help. Ask me how to use the designer, order transfers, upload artwork, checkout, shipping, or returns.';
     list.append(welcome);
   }else{
     for(const msg of state.messages){
       const row=el('div',{class:'mqd-help-msg '+msg.role});
-      row.textContent=msg.content;
+      if(msg.role==='assistant'&&typeof msg.content==='string') {
+        const lines=msg.content.split('\n');
+        for(const [i,line] of lines.entries()){
+          if(i)row.append('\n');
+          const url=line.trim();
+          if(url===BUY_TRANSFERS_URL||url===FULL_GRAPHIC_URL)row.append(el('a',{href:url,text:url===FULL_GRAPHIC_URL?'Open full-graphic sublimation':'Open Buy Transfers'}));
+          else row.append(line);
+        }
+      }else row.textContent=msg.content;
       list.append(row);
     }
   }
@@ -61,15 +71,17 @@ async function sendMessage(text){
   if(send)send.disabled=true;if(input)input.disabled=true;
   const typing=el('div',{class:'mqd-help-msg assistant typing',text:'MQD Help is typing…'});
   document.querySelector('#mqdHelpMessages')?.append(typing);
+  const history=state.messages.slice(0,-1).slice(-8);
+  const context=currentContext();
   try{
-    const history=state.messages.slice(0,-1).slice(-8);
-    const r=await fetch('/api/mqd-help',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,history,context:currentContext()})});
+    const r=await fetch('/api/mqd-help',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,history,context})});
+    if(!r.ok)throw new Error('Help is unavailable.');
     const data=await r.json();
     typing.remove();
-    addMessage('assistant',data.answer||'I could not answer that right now. Please email mqdrva@gmail.com for help.');
+    addMessage('assistant',data.answer||transferHelpAnswer(message,context,history)||'I could not answer that right now. Please email mqdrva@gmail.com for help.');
   }catch(error){
     typing.remove();
-    addMessage('assistant','I could not connect right now. Please try again, or email mqdrva@gmail.com for help.');
+    addMessage('assistant',transferHelpAnswer(message,context,history)||'I could not connect right now. Please try again, or email mqdrva@gmail.com for help.');
   }finally{
     state.busy=false;
     if(send)send.disabled=false;
@@ -86,7 +98,10 @@ function buildChat(){
   ]);
   const messages=el('div',{id:'mqdHelpMessages',class:'mqd-help-messages'});
   const chips=el('div',{class:'mqd-help-chips'});
-  for(const q of ['How do I add my logo?','How do I download a mockup?','How long is shipping?']){
+  const questions=location.pathname==='/transfers.html'
+    ? [MEASUREMENT_QUESTION,'What transfers can I order?','How long is shipping?']
+    : ['How do I add my logo?',MEASUREMENT_QUESTION,'How long is shipping?'];
+  for(const q of questions){
     chips.append(el('button',{type:'button',text:q,onClick:()=>sendMessage(q)}));
   }
   const form=el('form',{class:'mqd-help-form'},[

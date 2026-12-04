@@ -1,8 +1,10 @@
+import { TRANSFER_KNOWLEDGE, transferHelpAnswer } from '../v20/help-transfer-answers.js';
+
 const KNOWLEDGE = `
 You are MQD Help, the website support assistant for Morales Quality Designs (MQD) at mymerchnow.app.
 
 SCOPE
-- Answer only questions about using the MQD website, designing apparel, customer accounts, checkout, shipping, returns/refunds, and basic order help.
+- Answer only questions about using the MQD website, designing apparel, ordering printed transfers, customer accounts, checkout, shipping, returns/refunds, and basic order help.
 - Do not answer unrelated general questions. For unrelated requests, say you can only help with the MQD website and MQD orders.
 - Never invent a policy, delivery promise, discount, order status, or product capability.
 - Keep answers concise and practical. Prefer 2-5 short sentences or a small numbered list.
@@ -23,6 +25,11 @@ DESIGNER HELP
 - Add to Cart adds the configured design, size, and quantity to the cart.
 - Customers can use Google, email, or guest checkout options where shown. A Google email is not required to purchase.
 - The designer may warn that sizes run fitted; follow the on-screen fit guidance.
+
+BUY TRANSFERS
+${TRANSFER_KNOWLEDGE}
+- Full-graphic sublimation can be ordered. Use custom measurements in place of standard letter sizes. Require separate front and back artwork. Square sublimation is sold by individual sheet.
+- Use the current facts above when older assistant messages mention preview-only availability. Give the direct link on its own line when helping a shopper get started.
 
 SHIPPING
 - Standard US shipping is based on total cart item count: 1-9 items = $10, 10-19 items = $15, 20+ items = $20.
@@ -50,15 +57,18 @@ CONTACT
 - When asking about an existing order, include the MQD order reference.
 `;
 
-function fallbackAnswer(message) {
+function fallbackAnswer(message, context, history) {
+  const transfer = transferHelpAnswer(message, context, history);
+  if (transfer) return transfer;
   const q = String(message || '').toLowerCase();
   if (/shipping|deliver|turnaround|how long|arrive/.test(q)) return 'Once paid, MQD turnaround is usually 2–3 weeks. During higher order volume, please allow up to one additional week. Standard U.S. shipping is $10 for 1–9 items, $15 for 10–19, and $20 for 20+ items.';
   if (/upload|add (an )?image|picture|photo|logo/.test(q)) return 'Select the print zone you want, then choose **Add Image** and upload your picture. On mobile, open **Add / Edit**; after the image is added, use **Use this picture on more zones** to copy it to one specific zone or all available zones.';
   if (/mockup|download/.test(q)) return 'Use **Download Mockup PNG** at the top of the designer to save an image of your current garment mockup.';
-  if (/layer|front|behind|order/.test(q)) return 'The layer at the top of the Layers list appears in front. Use the layer order controls to move artwork up/in front or down/behind.';
   if (/return|refund|cancel/.test(q)) return 'Because MQD products are custom made, returns generally are not accepted for change of mind, size selection, or approved design choices. For damage, defects, order errors, or cancellation requests, email mqdrva@gmail.com with your order reference.';
+  if (/order status|tracking|where is my.*order/.test(q)) return 'Email mqdrva@gmail.com with your MQD order reference so we can look up your order.';
+  if (/layer|front|behind|order/.test(q)) return 'The layer at the top of the Layers list appears in front. Use the layer order controls to move artwork up/in front or down/behind.';
   if (/save|account|sign in|guest/.test(q)) return 'Use **Save Design** while signed in to keep designs in your account. Customers can also continue as a guest for purchasing when that option is shown.';
-  return 'I can help with the MQD designer, artwork, mockups, accounts, checkout, shipping, and returns. Try asking “How do I add my logo?” or “How long is shipping?”';
+  return 'I can help with the MQD designer, artwork, transfers, mockups, accounts, checkout, shipping, and returns. Try asking “How do I add my logo?” or “How long is shipping?”';
 }
 
 function extractText(data) {
@@ -75,17 +85,21 @@ function extractText(data) {
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
+  let message, history, context;
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-    const message = String(body.message || '').trim().slice(0, 1200);
-    const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
-    const context = body.context && typeof body.context === 'object' ? body.context : {};
+    message = String(body.message || '').trim().slice(0, 1200);
+    history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+    context = body.context && typeof body.context === 'object' ? body.context : {};
     if (!message) return res.status(400).json({ error: 'Please enter a question.' });
+
+    const transfer = transferHelpAnswer(message, context, history);
+    if (transfer) return res.status(200).json({ answer: transfer });
 
     const gatewayToken = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || '';
     const openaiKey = process.env.OPENAI_API_KEY || '';
     if (!gatewayToken && !openaiKey) {
-      return res.status(200).json({ answer: fallbackAnswer(message), fallback: true });
+      return res.status(200).json({ answer: fallbackAnswer(message, context, history), fallback: true });
     }
 
     const safeHistory = history
@@ -119,13 +133,13 @@ export default async function handler(req, res) {
     const data = await response.json();
     if (!response.ok) {
       console.error('MQD help OpenAI error', response.status, data?.error?.message || data);
-      return res.status(200).json({ answer: fallbackAnswer(message), fallback: true });
+      return res.status(200).json({ answer: fallbackAnswer(message, context, history), fallback: true });
     }
 
-    const answer = extractText(data) || fallbackAnswer(message);
-    return res.status(200).json({ answer });
+    const answer = extractText(data);
+    return res.status(200).json(answer ? { answer } : { answer: fallbackAnswer(message, context, history), fallback: true });
   } catch (error) {
     console.error('MQD help error', error);
-    return res.status(200).json({ answer: fallbackAnswer(req?.body?.message || ''), fallback: true });
+    return res.status(200).json({ answer: fallbackAnswer(message, context, history), fallback: true });
   }
 }
