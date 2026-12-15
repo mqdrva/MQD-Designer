@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { stripTypeScriptTypes } from 'node:module';
 import { buildEverydaySubmission, draftQuote, appendEverydayCart, cartDestination, connectEverydayCheckout } from '../v20/everyday-checkout.js';
+import { isOrderAccount } from '../supabase/functions/_shared/mqd-customer-identity.js';
 import { everydayHandler } from '../supabase/functions/_shared/mqd-everyday-submit.js';
 import * as everyday from '../supabase/functions/_shared/mqd-everyday.js';
 import * as promotion from '../supabase/functions/_shared/mqd-promotion-pricing.js';
@@ -127,7 +128,7 @@ async function checkout(slug, order, item, { corrupt, badOwner=false, missingPri
   const orders=[structuredClone(order),premium],items=[structuredClone(item),{id:'premium-item',order_id:premium.id,product_id:'tshirt',quantity:2,order_options:[{size:'L',quantity:2}]}];
   orders[0].is_test=test; if(badOwner) orders[0].guest_checkout_token_hash='wrong'; if(corrupt) corrupt(orders[0],items[0]);
   const checkoutDb={...supabase,auth:{getUser:async()=>({data:{user:{id:signed?'account-fixture':'admin-fixture',app_metadata:{role:'admin'}}},error:null})},from:table=>{ const query=new Query(table); query.then=(resolve,reject)=>Promise.resolve(query.updated?{error:null}:{data:table==='mqd_orders'?orders:items,error:null}).then(resolve,reject); return query; }};
-  const context=vm.createContext({...transfers,...everyday,...promotion,...shipping,Stripe,crypto,Request,Response,URL,TextEncoder,console:{error(){}},createClient:()=>checkoutDb,Deno:{env:{get:name=>missingPricing&&name==='MQD_EVERYDAY_PRICING'?'':env[name]},serve:fn=>handler=fn}});
+  const context=vm.createContext({...transfers,...everyday,...promotion,...shipping,isOrderAccount,Stripe,crypto,Request,Response,URL,TextEncoder,console:{error(){}},createClient:()=>checkoutDb,Deno:{env:{get:name=>missingPricing&&name==='MQD_EVERYDAY_PRICING'?'':env[name]},serve:fn=>handler=fn}});
   vm.runInContext(stripTypeScriptTypes(read(`supabase/functions/${slug}/index.ts`).replace(/^import .*\n/gm,'')),context);
   const response=await handler(new Request('https://fixture.invalid',{method:'POST',headers:{authorization:'Bearer fixture','content-type':'application/json'},body:JSON.stringify({orderNumbers:orders.map(o=>o.order_number),checkoutToken:crypto.randomUUID(),guestToken,price:0.01})}));
   return {response,captured};

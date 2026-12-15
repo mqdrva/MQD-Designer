@@ -11,6 +11,7 @@ import * as transfers from '../supabase/functions/_shared/mqd-transfers.js';
 import * as promotion from '../supabase/functions/_shared/mqd-promotion-pricing.js';
 import * as everyday from '../supabase/functions/_shared/mqd-everyday.js';
 import * as shipping from '../supabase/functions/_shared/mqd-shipping.js';
+import { isOrderAccount } from '../supabase/functions/_shared/mqd-customer-identity.js';
 import { transferHandler } from '../supabase/functions/_shared/mqd-transfer-submit.js';
 import { cartLineTotals } from '../v20/transfers-cart.js';
 import { transferMeasurementsCsv } from '../v20/transfer-production-package.js';
@@ -51,7 +52,7 @@ class Query {
 const db={
   from:name=>new Query(name),
   rpc:async()=>({data:true}),
-  auth:{getUser:async()=>({data:{user:null}})},
+  auth:{getUser:async token=>({data:{user:token==='mqd-email-fixture'?{id:'acct-email',email:'buyer@example.invalid',email_confirmed_at:'2026-12-12',app_metadata:{provider:'email'}}:token==='mqd-google-fixture'?{id:'acct-a',email:'fixture@example.invalid',app_metadata:{provider:'google'}}:null}})},
   storage:{from:name=>{
     assert.equal(name,'mqd-production');
     return {upload:async(id,file)=>{assets.set(id,file);return{};},remove:async ids=>{ids.forEach(id=>assets.delete(id));return{};}};
@@ -63,7 +64,7 @@ async function loadCheckout(Stripe) {
   const file=await fs.readFile(path.join(base,'supabase/functions/create-mqd-guest-checkout/index.ts'),'utf8');
   let checkout;
   vm.runInNewContext(stripTypeScriptTypes(file.replace(/^import .*\n/gm,'')),{
-    ...transfers,...promotion,...everyday,...shipping,Stripe,createClient:()=>db,crypto,Request,Response,URL,TextEncoder,console,
+    ...transfers,...promotion,...everyday,...shipping,isOrderAccount,Stripe,createClient:()=>db,crypto,Request,Response,URL,TextEncoder,console,
     Deno:{env:{get:name=>env[name]},serve:handler=>{checkout=handler;}}
   });
   return checkout;
@@ -85,7 +86,7 @@ function upload(sku,count,opts={}) {
   form.append('payload',JSON.stringify({sku,sheets:Array.from({length:count},()=>opts.sheet||sheet),submissionToken:opts.submissionToken||crypto.randomUUID(),heightInches:opts.heightInches,measurements:opts.measurements}));
   form.append('guestToken',opts.guestToken||guestToken);
   for(let i=0;i<count;i++){form.append('asset',asset);form.append('assetMeta','{}');}
-  return submit(new Request('https://test.invalid',{method:'POST',body:form}));
+  return submit(new Request('https://test.invalid',{method:'POST',headers:opts.auth ? {Authorization:'Bearer '+opts.auth} : {},body:form}));
 }
 if(process.argv.includes('--serve')){
   const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp'};
@@ -263,5 +264,24 @@ if(process.argv.includes('--serve')){
   const customPaid=await webhook(new Request('https://test.invalid',{method:'POST',headers:{'stripe-signature':'t='+stamp+',v1='+customSignature},body:customDelivery}));
   assert.equal(customPaid.status,200,await customPaid.clone().text());
   assert.equal(classifyOwnerOrder(customOrder).payment_confirmed,true);
+  const signedUpload=await upload('dtf-sheet',1,{heightInches:16,auth:'mqd-google-fixture'});
+  assert.equal(signedUpload.status,200,await signedUpload.clone().text());
+  const signed=await signedUpload.json();
+  assert.equal(signed.accountLinked,true);
+  assert.equal(firstOrder.accountLinked,false);
+  assert.equal(tables.mqd_orders.find(r=>r.order_number===signed.orderNumber).user_id,'acct-a');
+  assert.equal((await checkout(request([signed.orderNumber],crypto.randomUUID()))).status,403);
+  const signedCheckout=await checkout(new Request('https://test.invalid',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer mqd-google-fixture'},body:JSON.stringify({orderNumbers:[signed.orderNumber],checkoutToken:crypto.randomUUID(),guestToken:crypto.randomUUID()})}));
+  assert.equal(signedCheckout.status,200,await signedCheckout.clone().text());
+  assert.equal(lastSession.data.metadata.mqd_user_id,'acct-a');
+  const emailUpload=await upload('dtf-sheet',1,{heightInches:16,auth:'mqd-email-fixture'});
+  assert.equal(emailUpload.status,200,await emailUpload.clone().text());
+  const emailOrder=await emailUpload.json();
+  assert.equal(emailOrder.accountLinked,true);
+  assert.equal(tables.mqd_orders.find(r=>r.order_number===emailOrder.orderNumber).user_id,'acct-email');
+  const checkWith=token=>checkout(new Request('https://test.invalid',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({orderNumbers:[emailOrder.orderNumber],checkoutToken:crypto.randomUUID(),guestToken:crypto.randomUUID()})}));
+  assert.equal((await checkWith('mqd-google-fixture')).status,403);
+  assert.equal((await checkWith('mqd-email-fixture')).status,200);
+  assert.equal(lastSession.data.metadata.mqd_user_id,'acct-email');
   console.log('PASS transfer uploads, storage, mixed cart pricing, guest checkout, signed payment webhook, and paid order measurements including custom sublimation with mocked Stripe.');
 }

@@ -1,3 +1,4 @@
+import { isOrderAccount } from "../_shared/mqd-customer-identity.js";
 import { transferOrderPrices, transferCheckoutLine } from "../_shared/mqd-transfers.js";
 import {verifyTemplateOrder} from '../_shared/mqd-template-orders.js';
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -43,11 +44,6 @@ const json = (req: Request, body: unknown, status = 200) => new Response(JSON.st
   headers: { ...cors(req), "Content-Type": "application/json", "Cache-Control": "no-store" }
 });
 const serviceKey = () => Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SECRET_KEY") || "";
-function hasGoogleIdentity(user: any) {
-  const providers = Array.isArray(user?.app_metadata?.providers) ? user.app_metadata.providers.map(String) : [];
-  if (user?.app_metadata?.provider) providers.push(String(user.app_metadata.provider));
-  return providers.includes("google");
-}
 function validGuestToken(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
@@ -107,7 +103,7 @@ Deno.serve(async (req: Request) => {
     const accessToken = authorization.replace(/^Bearer\s+/i, "");
     if (accessToken) {
       const { data: { user: candidate } } = await supabase.auth.getUser(accessToken);
-      if (candidate && hasGoogleIdentity(candidate)) user = candidate;
+      if (isOrderAccount(candidate)) user = candidate;
     }
 
     const body = await req.json().catch(() => ({}));

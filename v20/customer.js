@@ -4,7 +4,7 @@ import {loadSelectedTemplate} from './template-designer.js';
 import {createContestSaveInvite,showContestSaveInvite} from './contest-save-invite.js';
 import {contestRequest} from './contest-api.js';
 import {AUTH_SAVE_MARKER,authSaveResumeId,authSaveRedirectUrl,createAuthSaveRecovery} from './design-auth-recovery.js';
-import { takeEverydayReturn } from './everyday-account.js';
+import { takeEverydayReturn, transferReturnPath } from './everyday-account.js';
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/+esm';
 import {shippingCentsForQuantity} from './checkout-pricing.js';
 import {garmentPrice,halloweenActive,blackFridayActive,blackFridayEligible,BASE_CENTS,pricingEpoch} from './promotion-pricing.js?v=20261121-black-friday';
@@ -979,7 +979,7 @@ async function renderDesigns(){
 }
 async function loadOrders(){
   const list=$('ordersList');list.innerHTML='<div class="account-empty">Loading orders…</div>';
-  const {data,error}=await supabase.from('mqd_orders').select('id,order_number,status,product_name,product_price,amount_paid,currency,created_at,paid_at,design_id').order('created_at',{ascending:false});
+  const {data,error}=await supabase.from('mqd_orders').select('id,order_number,status,product_name,product_price,amount_paid,currency,created_at,paid_at,design_id').eq('user_id',accountUser().id).eq('is_test',false).order('created_at',{ascending:false});
   if(error)throw new Error(error.message);
   list.innerHTML='';
   if(!data?.length){list.innerHTML='<div class="account-empty">No orders yet.</div>';return;}
@@ -1002,7 +1002,8 @@ async function completeAuth(session){
   $('authOverlay').classList.add('hidden');
   const recovered=await resumePendingDesignSave();
   if(recovered){if(recovered==='restored'&&isPermanentUser())setTimeout(()=>{void resumePendingDesignSave();},0);return;}
-  const everydayReturn=takeEverydayReturn(sessionStorage);
+  const rememberedReturn=takeEverydayReturn(sessionStorage);
+  const everydayReturn=transferReturnPath(location.search)||rememberedReturn;
   if(everydayReturn){window.location.assign(everydayReturn);return;}
   const action=pendingAfterAuth;pendingAfterAuth=null;
   if(action)setTimeout(()=>action(),0);

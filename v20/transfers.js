@@ -1,3 +1,5 @@
+import { connectEverydayAccount, everydayClient } from './everyday-account.js';
+import { onceTransferDraft, rememberTransferDraft } from './transfer-account-draft.js';
 import { installArtworkPinch } from './artwork-pinch.js';
 import { cartLineTotals, dtfCents, isTransfer } from './transfers-cart.js';
 import { garmentPrice, pricingEpoch } from './promotion-pricing.js';
@@ -76,8 +78,7 @@ async function headers() {
   if (originIsLocal) return {};
   const result={apikey:key};
   try {
-    const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/+esm');
-    const client=createClient(api.replace('/functions/v1/',''),key);
+    const client=await everydayClient();
     const {data}=await client.auth.getSession();
     if(data.session?.access_token) result.Authorization='Bearer '+data.session.access_token;
   } catch {}
@@ -525,7 +526,7 @@ $('add').addEventListener('click',async()=>{
     if(!response.ok)throw new Error(data.error||'Upload failed.');
     const rows=cart();
     if(!rows.some(row=>row.orderNumber===data.orderNumber))rows.push({...data,totalQuantity:data.quantity,orderOptions:[],guest:true});
-    saveCart(rows);invalidate();report('Added to cart.');
+    saveCart(rows);invalidate();report(data.accountLinked ? 'Added to cart and linked to your account.' : 'Added to cart as a guest. Sign in before adding artwork to save future purchases to your account.');
   }catch(error){report(error.message||'Could not add your artwork.');}
   finally{busy=false;renderLayers();renderCart();}
 });
@@ -550,6 +551,37 @@ $('checkout').addEventListener('click',async()=>{
   finally{busy=false;renderLayers();renderCart();}
 });
 $('reviewBanner').hidden=!originIsLocal;
+const transferAuthMarker = 'mqd-transfer-auth-draft';
+async function saveTransferDraft() {
+  if (busy || decoding) throw new Error('Wait for the current upload to finish before signing in.');
+  const measurements = Object.fromEntries(measurementFields.map(field => [field, $(field).value]));
+  const designs = Object.fromEntries(Object.entries(state).map(([id, design]) => [id, {
+    current: design.current, selected: design.selected,
+    sheets: design.sheets.map(sheet => ({layers:sheet.layers.map(({url,...layer}) => layer)}))
+  }]));
+  return rememberTransferDraft({sku,measurements,designs}, sessionStorage, transferAuthMarker);
+}
+if (!originIsLocal) {
+  try {
+    const callbackId = query.get('mqdTransferDraft');
+    if (callbackId) {
+      const clean = new URL(location.href);
+      clean.searchParams.delete('mqdTransferDraft');
+      history.replaceState(null, '', clean.pathname + clean.search + clean.hash);
+    }
+    const draft = await onceTransferDraft(sessionStorage, transferAuthMarker, /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(callbackId || '') ? callbackId : null);
+    if (draft && Object.hasOwn(products,draft.sku)) {
+      sku = draft.sku;
+      for (const id of Object.keys(products)) {
+        const {current,selected,sheets} = draft.designs[id];
+        state[id] = {current,selected,sheets:sheets.map(sheet=>({layers:sheet.layers.map(layer=>({...layer,url:URL.createObjectURL(layer.file)}))}))};
+      }
+      for (const field of measurementFields) $(field).value = draft.measurements[field];
+      report('Your transfer artwork was restored.');
+    }
+  } catch { report('The saved transfer artwork could not be restored. Your cart is still available.'); }
+  connectEverydayAccount({saveDraft:saveTransferDraft,status:report,transfer:true,test:sandbox});
+}
 render();renderCart();
 try {
   const response=await fetch(apiBase+'submit-mqd-transfer',{headers:originIsLocal?{}:{apikey:key}});

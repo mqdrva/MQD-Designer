@@ -103,3 +103,14 @@ button:disabled{cursor:default;opacity:.6}
 #measurementHelp{margin:.6rem 0 0;font-size:.9rem;color:#514940}
 #workspace.full-print{background:repeating-conic-gradient(#eee 0% 25%,white 0% 50%) 0/24px 24px}
 @media(max-width:540px){.measurement-fields{grid-template-columns:1fr}}
+
+#everydayAccountDialog{width:min(36rem,calc(100% - 2rem));max-height:85vh;border:1px solid #d9d2cd;border-radius:12px;padding:1.2rem}
+#everydayAccountDialog::backdrop{background:#21181499}
+.transfer-account-heading{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+#everydayOrders{padding-left:1.2rem}
+#everydayOrders li{padding:.35rem 0}
+header:has(#everydayAccount){flex-wrap:wrap;gap:.5rem 1rem}
+
+.transfer-email-form{display:grid;gap:.5rem;margin-top:.9rem}
+.transfer-email-form input{font:inherit;min-height:44px;border:1px solid #bfb5ad;border-radius:7px;padding:.45rem .7rem}
+.transfer-email-form button{justify-self:start}

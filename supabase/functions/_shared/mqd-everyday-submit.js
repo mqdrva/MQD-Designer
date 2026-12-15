@@ -1,3 +1,4 @@
+import { isOrderAccount } from './mqd-customer-identity.js';
 import { boundedFormData, validateGuestFiles, consumeBudget, UploadError } from './mqd-upload-guard.js';
 import { EVERYDAY_VIEWS, EVERYDAY_CATALOG, EVERYDAY_PRINT_METHODS, everydayPrintMethod, everydayPricing, everydayQuote, everydayZone, validateEveryday, EverydayError } from './mqd-everyday.js';
 
@@ -86,8 +87,7 @@ export function everydayHandler({ createClient, env, testOnly = false }) {
       const guestHash = await hash(guestToken), sandbox = payload.mqdSandboxTest === true;
       if (testOnly && !sandbox) throw new EverydayError('This preview only accepts sandbox test orders.', 403);
       if (sandbox && user?.app_metadata?.role !== 'admin') throw new EverydayError('Owner sign-in is required for sandbox orders.', 403);
-      const google = (user?.app_metadata?.providers || []).includes('google') || user?.app_metadata?.provider === 'google';
-      const account = !sandbox && google ? user : null;
+      const account = !sandbox && isOrderAccount(user) ? user : null;
       const { bytes, files, metadata } = await validateEverydayFiles(form, sheet);
       await consumeBudget(supabase, 'everyday-token-' + guestHash, 100, bytes, 2 * 1024 * 1024 * 1024);
       await consumeBudget(supabase, 'everyday-bytes-global', 500, bytes);

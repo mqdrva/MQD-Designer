@@ -1,3 +1,4 @@
+import { isOrderAccount } from './mqd-customer-identity.js';
 import { boundedFormData, validateGuestFiles, consumeBudget, UploadError } from './mqd-upload-guard.js';
 import { ALL_OVER_PRODUCTION, TRANSFERS, transferItemName, transferLayout } from './mqd-transfers.js';
 
@@ -75,9 +76,8 @@ export function transferHandler({ createClient, env }) {
       const orderOptions = [];
       const design = { schemaVersion: 1, range: 'transfers', product: { id: layout.sku, name, price }, productionReady: false, transfers, orderOptions, totalQuantity: quantity };
       const prior = checked(await client.from('mqd_orders').select('id,order_number,status,guest_checkout_token_hash,user_id,is_test,design_json').eq('id', id).maybeSingle());
-      const google = user?.app_metadata?.provider === 'google' || user?.app_metadata?.providers?.includes('google');
-      const account = !sandbox && google ? user : null;
-      const result = order => ({ orderNumber: order.order_number, orderId: order.id, productName: name, productId: layout.sku, quantity, price, sandboxTest: sandbox });
+      const account = !sandbox && isOrderAccount(user) ? user : null;
+      const result = order => ({ orderNumber: order.order_number, orderId: order.id, productName: name, productId: layout.sku, quantity, price, accountLinked: Boolean(account), sandboxTest: sandbox });
       if (prior) {
         if (prior.guest_checkout_token_hash !== guestHash || prior.user_id !== (account?.id || null) || Boolean(prior.is_test) !== sandbox) return json({ error: 'This upload belongs to another session.' }, 403);
         if (prior.status !== 'submitted' || prior.design_json?.productionReady !== true || JSON.stringify(prior.design_json.transfers?.sources?.map(s => s.sha256)) !== JSON.stringify(sources.map(s => s.sha256)) || (prior.design_json.transfers?.heightInches ?? prior.design_json.transfers?.inches) !== (layout.heightInches ?? layout.inches) || layoutFingerprint(prior.design_json.transfers) !== layoutFingerprint(layout) || prior.design_json.transfers?.sku !== layout.sku) return json({ error: 'This upload cannot be reused. Try adding the design again.' }, 409);

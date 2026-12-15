@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Custom DTF Gang Sheets &amp; Sublimation Transfers | MyMerchNow</title>
-<link rel="stylesheet" href="/v20/transfers.css?v=20261203-custom-sublimation">
-<script type="module" src="/v20/transfers.js?v=20261203-custom-sublimation"></script>
+<link rel="stylesheet" href="/v20/transfers.css?v=20261215-transfer-email">
+<script type="module" src="/v20/transfers.js?v=20261215-transfer-email"></script>
 
 <meta name="description" content="Design and order ready-to-press DTF gang sheets and square sublimation transfers. Upload your artwork, arrange your graphics and preview placement before checkout.">
 <meta name="robots" content="index,follow,max-image-preview:large">
@@ -26,7 +26,7 @@
 <script type="module" src="/v20/help-chat.js?v=20261204-transfers"></script>
 </head>
 <body>
-<header><a href="/custom-apparel.html"><img src="/assets/brand-logo.png" alt="MyMerchNow home"></a><a href="/index.html">Shirt designer</a><a href="#transferCart" id="cartLink">Cart (0)</a></header>
+<header><a href="/custom-apparel.html"><img src="/assets/brand-logo.png" alt="MyMerchNow home"></a><a href="/index.html">Shirt designer</a><button type="button" id="everydayAccount">Sign in</button><a href="#transferCart" id="cartLink">Cart (0)</a></header>
 <main>
 <h1>Buy Transfers</h1>
 <p class="transfer-lead">Ready-to-press transfers printed from your artwork.</p>
@@ -142,6 +142,18 @@
 <button type="submit" class="primary" value="apply">Apply crop</button>
 </div>
 </form>
+</dialog>
+<dialog id="everydayAccountDialog" aria-labelledby="transferAccountTitle">
+<div class="transfer-account-heading"><h2 id="transferAccountTitle">Your MyMerchNow account</h2><button type="button" id="everydayAccountClose">Close</button></div>
+<p id="everydayAccountEmail"></p><p id="everydayAccountMessage" role="status"></p>
+<button class="primary" type="button" id="everydayGoogleSignIn">Continue with Google</button>
+<form id="transferEmailForm" class="transfer-email-form">
+<label for="transferSignInEmail">Email address</label>
+<input type="email" id="transferSignInEmail" autocomplete="email" required>
+<button type="submit" id="transferEmailButton">Email me a sign-in link</button>
+</form>
+<button type="button" id="everydaySignOut" hidden>Sign out</button>
+<ul id="everydayOrders" aria-label="Your paid transfer and apparel orders"></ul>
 </dialog>
 </body>
 </html>
