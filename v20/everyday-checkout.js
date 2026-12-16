@@ -9,6 +9,31 @@ const PUBLISHABLE_KEY = 'sb_publishable_T8BLz1mvCQGfs1-8Fa574A_imKn7qx4';
 const SUBMIT_URL = SUPABASE_URL + '/functions/v1/' + EVERYDAY_RUNTIME.submitSlug;
 const TEST_MODE = () => EVERYDAY_RUNTIME.testOnly || new URLSearchParams(location.search).get('mqdStripeTest') === '1';
 const money = cents => '$' + (cents / 100).toFixed(2);
+const shortMoney = cents => money(cents).replace(/\.00$/, '');
+
+// Same image service and account limits as Premium. Only called on an explicit tap.
+export async function removeEverydayBackground(file, { request = fetch, loadClient = everydayClient } = {}) {
+  if (file.size > 15 * 1024 * 1024) throw new Error('Use an image under 15 MB for background removal.');
+  const headers = { apikey: PUBLISHABLE_KEY };
+  const client = await loadClient();
+  const { data, error } = await client.auth.getSession();
+  if (error) throw new Error('Could not check your account. Please try again.');
+  if (data.session?.access_token) headers.Authorization = 'Bearer ' + data.session.access_token;
+  const form = new FormData();
+  form.append('image_file', file, file.name);
+  const response = await request(SUPABASE_URL + '/functions/v1/mqd-remove-background', {
+    method: 'POST', headers, body: form, signal: AbortSignal.timeout(90000)
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.error || 'Background removal is unavailable. Try again later.');
+  }
+  const png = await response.blob();
+  if (png.type !== 'image/png' || !png.size) throw new Error('Background removal returned an invalid image.');
+  const name = file.name.replace(/\.[^.]+$/, '').slice(0, 140) || 'artwork';
+  return new File([png], name + '-no-background.png', { type: 'image/png' });
+}
+
 export function draftQuote(draft, pricing) {
   const locations = VIEWS.filter(v => draft.artwork[v]);
   const baseCents = pricing.baseCents[draft.product];
@@ -55,7 +80,7 @@ export function appendEverydayCart(storage, draft, result, test = false) {
   storage.setItem('mqd-cart', JSON.stringify(items)); storage.removeItem('mqd-checkout-request');
   return items;
 }
-export function connectEverydayCheckout({ getDraft, saveDraft, status }, dependencies = {}) {
+export function connectEverydayCheckout({ getDraft, saveDraft, status, editingImage = () => false }, dependencies = {}) {
   const button = document.getElementById('addEverydayToCart'), price = document.getElementById('everydayPrice'), cart = document.getElementById('everydayCart');
   if (!button || !price || !cart) return { refresh() {} };
   const message = document.getElementById('everydayCheckoutMessage'), signIn = document.getElementById('everydayTestSignIn'), headerCart = document.getElementById('everydayHeaderCart');
@@ -90,8 +115,11 @@ export function connectEverydayCheckout({ getDraft, saveDraft, status }, depende
         const draft = getDraft(), quote = draftQuote(draft, pricing);
         price.textContent = `${money(quote.unitCents)} each · ${money(quote.unitCents * draft.quantity)} before shipping · ${quote.printMethodLabel}${quote.methodCents ? ` (+${money(quote.methodCents)} per garment)` : ''}${quote.sizeCents ? ` · Includes ${money(quote.sizeCents)} size charge per garment` : ''}`;
         const summary = document.getElementById('everydayPrintSummary');
-        if (summary) summary.textContent = `Everyday Custom · ${quote.printMethodLabel} · Front print included in shown price · Back +${money(pricing.methodBackCents?.[quote.printMethod] ?? pricing.printCents.back)} · One or both sleeves +${money(pricing.sleeveCents)} total`;
-        button.disabled = adding || !quote.locations.length;
+        const back = pricing.methodBackCents?.[quote.printMethod] ?? pricing.printCents.back;
+        if (summary) summary.textContent = `Front included · Back +${shortMoney(back)} · Sleeves +${shortMoney(pricing.sleeveCents)} total`;
+        const sleevesOnly = quote.printMethod === 'dtg' && quote.locations.length && !draft.artwork.front && !draft.artwork.back;
+        if (sleevesOnly) price.textContent = 'DTG needs a front or back design. For sleeves only, choose another print option.';
+        button.disabled = adding || editingImage() || !quote.locations.length || Boolean(sleevesOnly);
       } catch { button.disabled = true; price.textContent = 'Enter a valid quantity to see your total.'; }
     }
   };
@@ -99,11 +127,16 @@ export function connectEverydayCheckout({ getDraft, saveDraft, status }, depende
     try {
       const response = await request(SUBMIT_URL, { headers: { apikey: PUBLISHABLE_KEY } }), result = await response.json();
       if (!response.ok || !result.pricing) throw new Error(result.error || 'Everyday checkout is awaiting setup.');
-      pricing = result.pricing; refresh();
+      pricing = result.pricing;
+      for (const method of Object.keys(PRINT_METHODS)) {
+        const fee = document.getElementById(method + 'Fee'), cents = pricing.methodCents?.[method];
+        if (fee && Number.isSafeInteger(cents)) fee.textContent = cents ? '+' + shortMoney(cents) : 'Included';
+      }
+      refresh();
     } catch { pricing = null; button.disabled = true; price.textContent = 'Everyday checkout is awaiting setup. You can still save a draft on this device.'; }
   }
   button.onclick = async () => {
-    if (adding || !pricing) return;
+    if (adding || !pricing || editingImage() || button.disabled) return;
     adding = true; refresh();
     const controls = [...document.querySelectorAll('button,input,select,textarea')].filter(node => node !== button), states = controls.map(node => node.disabled);
     controls.forEach(node => node.disabled = true);

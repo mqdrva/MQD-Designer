@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { stripTypeScriptTypes } from 'node:module';
-import { buildEverydaySubmission, draftQuote, appendEverydayCart, cartDestination, connectEverydayCheckout } from '../v20/everyday-checkout.js';
+import { removeEverydayBackground, buildEverydaySubmission, draftQuote, appendEverydayCart, cartDestination, connectEverydayCheckout } from '../v20/everyday-checkout.js';
 import { isOrderAccount } from '../supabase/functions/_shared/mqd-customer-identity.js';
 import { everydayHandler } from '../supabase/functions/_shared/mqd-everyday-submit.js';
 import * as everyday from '../supabase/functions/_shared/mqd-everyday.js';
@@ -27,6 +27,28 @@ const original = new File([image.toBuffer('image/png')], 'untouched-customer-log
 const guestToken = 'd6098f67-c597-4335-9043-eef71dcdcc64';
 const guestHash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(guestToken))).toString('hex');
 function draft(product = 'everyday-tshirt',size = '4XL') { return { product, color: 'Royal', size, quantity: 3, photos: {}, artwork: Object.fromEntries(everyday.EVERYDAY_VIEWS.map(view => [view, { name: original.name, file: original, placement: { x: .25, y: .5, width: 2, height: 2 } }])) }; }
+// No paid provider calls. A processed PNG becomes the production image and can be restored locally.
+const clearLogo = createCanvas(64,64);
+clearLogo.getContext('2d').fillRect(15,15,30,30);
+const clearBytes = clearLogo.toBuffer('image/png');
+const loadGuest = async () => ({auth:{getSession:async()=>({data:{session:null}})}});
+const processed = await removeEverydayBackground(original, { loadClient:loadGuest,
+  request:async (url, options) => {
+    assert.match(url,/\/mqd-remove-background$/);
+    assert.equal(options.body.get('image_file').name, original.name);
+    assert(!options.headers.Authorization);
+    return new Response(clearBytes, {headers:{'Content-Type':'image/png'}});
+  }
+});
+assert.match(processed.name, /-no-background\.png$/);
+const cleaned = draft();
+cleaned.artwork.front = {...cleaned.artwork.front, originalFile:original, file:processed, name:processed.name};
+const cleanedForm = await formFor(cleaned);
+const outputFile = cleanedForm.getAll('asset').find(f => f.name === processed.name);
+assert.deepEqual(Buffer.from(await outputFile.arrayBuffer()),clearBytes);
+await assert.rejects(removeEverydayBackground(original, { loadClient:loadGuest,
+  request:async () => Response.json({error:'Daily limit reached'},{status:429}) }), /Daily limit/);
+await assert.rejects(removeEverydayBackground({size:16*1024*1024}), /15 MB/);
 // Verify the owner-approved per-garment method fees and method-specific back fee.
 for (const product of Object.keys(everyday.EVERYDAY_CATALOG)) for (const size of sizesForProduct(product, 'Royal')) {
   for (const [printMethod, methodFee, backFee] of [['transfer',0,1000],['dtf',500,500],['dtg',1000,500]]) {

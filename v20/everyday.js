@@ -4,13 +4,15 @@ import { PRODUCT_OPTIONS, sizesForProduct } from './everyday-catalog.js';
 import { artworkLayers, artworkBounds, TEXT_FONTS } from './everyday-layers.js';
 import { connectEverydayAccount } from './everyday-account.js';
 import { VIEWS, ZONES, COLORS, colorsForProduct, SIZES, PRINT_METHODS, fitArtwork, constrainPlacement, resizeArtwork, constrainImagePlacement, resizeImageArtwork } from './everyday-contract.js';
-import { PRODUCTS, zoneFor, guideFor, photoKey, bitmap, drawPreview, COLOR_PREVIEW } from './everyday-preview-renderer.js';
-import { connectEverydayCheckout } from './everyday-checkout.js';
+import { PRODUCTS, zoneFor, guideFor, photoKey, bitmap, drawPreview, COLOR_PREVIEW } from './everyday-preview-renderer.js?v=20261216-mobile';
+import { connectEverydayCheckout, removeEverydayBackground } from './everyday-checkout.js?v=20261216-mobile';
 const $ = id => document.getElementById(id);
 const canvas = $('preview'), ctx = canvas.getContext('2d');
 let draft = { schemaVersion: 1, product: 'everyday-tshirt', color: 'White', size: 'L', quantity: 1, printMethod: 'transfer', artwork: {}, photos: {} };
 let selectedLayer = 'image';
 let view = 'front', drag = null, revision = 0, busy = true;
+let processing = null, framePending = false;
+const previewCache = {};
 let checkout = { refresh() {} };
 const MAX_BYTES = 20 * 1024 * 1024;
 const status = message => { $('status').textContent = message; };
@@ -52,9 +54,29 @@ function selected() {
   if (!layer) { layer = layers[0]; selectedLayer = layer?.id || 'image'; }
   return layer;
 }
+function syncMethod() {
+  for (const button of $('printChoices')?.children || []) {
+    button.setAttribute('aria-pressed', String(button.dataset.value === draft.printMethod));
+  }
+  if ($('currentMethod')) $('currentMethod').textContent = PRINT_METHODS[draft.printMethod];
+}
+function syncImageTools(layer) {
+  if (!$('imageActions')) return;
+  const image = layer?.kind === 'image';
+  $('imageActions').hidden = !image;
+  $('editLabel').textContent = image ? 'Edit image' : layer ? 'Edit text' : 'Artwork tools';
+  $('removeImageBackground').disabled = !!processing;
+  $('removeImageBackground').textContent = processing && processing === layer?.data
+    ? 'Removing…' : layer?.data.originalFile ? 'Restore Original' : 'Remove Background';
+  $('replaceArtwork').disabled = !!processing;
+  $('uploadArtwork').disabled = !!processing;
+  $('saveDraft').disabled = !!processing;
+}
 function controls() {
   syncOptions();
   const art = draft.artwork[view], zone = zoneFor(draft, view), layer = selected(), item = layer?.data;
+  syncMethod();
+  syncImageTools(layer);
   $('zoneLabel').textContent = `${zone.label} · Maximum ${zone.width} × ${zone.height} inches`;
   $('artName').textContent = layer ? `${layer.kind === 'text' ? 'Text: ' : ''}${layer.name}` : 'No print';
   $('artworkHeading').textContent = `${zone.label} artwork`;
@@ -68,25 +90,44 @@ function controls() {
     $('textBold').checked = item.bold; $('textItalic').checked = item.italic;
   }
   $('addText').disabled = (art?.texts?.length || 0) >= 5;
-  $('review').replaceChildren(...VIEWS.map(v => { const li = document.createElement('li'), layers = artworkLayers(draft.artwork[v]); li.textContent = `${zoneFor(draft, v).label}: ${layers.length ? layers.map(item => `${item.name} (${item.data.placement.width.toFixed(2)} × ${item.data.placement.height.toFixed(2)} in)`).join(' + ') : 'No print'}`; return li; }));
+  review();
   for (const button of $('views').children) { button.textContent = zoneFor(draft, button.dataset.view).label; button.setAttribute('aria-pressed', String(button.dataset.view === view)); }
+}
+function review() {
+  $('review').replaceChildren(...VIEWS.map(v => { const li = document.createElement('li'), layers = artworkLayers(draft.artwork[v]); li.textContent = `${zoneFor(draft, v).label}: ${layers.length ? layers.map(item => `${item.name} (${item.data.placement.width.toFixed(2)} × ${item.data.placement.height.toFixed(2)} in)`).join(' + ') : 'No print'}`; return li; }));
 }
 function drawSelection() {
   const layer = selected(); if (!layer) return;
   const p = layer.data.placement, box = guide(), x = box.x + p.x * box.scale, y = box.y + p.y * box.scale, w = p.width * box.scale, h = p.height * box.scale;
-  ctx.save(); ctx.setLineDash([]); ctx.strokeStyle = '#1769df'; ctx.lineWidth = 2; ctx.strokeRect(x,y,w,h);
-  for (const [cx,cy] of [[x,y],[x+w,y],[x,y+h],[x+w,y+h]]) { ctx.fillStyle = '#fff'; ctx.fillRect(cx-5,cy-5,10,10); ctx.strokeRect(cx-5,cy-5,10,10); } ctx.restore();
+  const handle = Math.min(10, Math.max(4, Math.min(w,h) / 6));
+  ctx.save(); ctx.setLineDash([]); ctx.strokeStyle = '#1769df'; ctx.lineWidth = 3; ctx.strokeRect(x,y,w,h);
+  for (const [cx,cy] of [[x,y],[x+w,y],[x,y+h],[x+w,y+h]]) {
+    ctx.fillStyle = '#fff'; ctx.fillRect(cx-handle,cy-handle,2*handle,2*handle); ctx.strokeRect(cx-handle,cy-handle,2*handle,2*handle);
+  }
+  ctx.restore();
 }
-async function render() {
-  const current = ++revision, snapshot = structuredClone(draft), selectedView = view;
-  controls();
-  checkout.refresh();
+// Placement does not change price, account, garment options or the layer list.
+// Coalesce input bursts and keep File identity so decoded images can be reused.
+function schedulePreview() {
+  revision++;
+  if (framePending) return;
+  framePending = true;
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(paint);
+  else queueMicrotask(paint);
+}
+async function paint() {
+  framePending = false;
+  const version = revision, current = () => version === revision;
   try {
-    const frame = document.createElement('canvas'); frame.width = 800; frame.height = 900;
-    await drawPreview(frame, snapshot, selectedView, { guides: true });
-    if (current !== revision) return;
-    ctx.clearRect(0, 0, 800, 900); ctx.drawImage(frame, 0, 0); drawSelection(); $('emptyPhoto').hidden = true;
-  } catch { if (current === revision) { $('emptyPhoto').hidden = false; status('The garment preview could not load. Refresh or add a development photo.'); } }
+    await drawPreview(canvas, draft, view, { guides: true, cache: previewCache, current });
+    if (!current()) return;
+    drawSelection(); $('emptyPhoto').hidden = true;
+  } catch {
+    if (current()) { $('emptyPhoto').hidden = false; status('The garment preview could not load. Refresh or add a development photo.'); }
+  }
+}
+function render() {
+  controls(); checkout.refresh(); schedulePreview();
 }
 function openDatabase() {
   return new Promise((resolve, reject) => {
@@ -95,14 +136,56 @@ function openDatabase() {
     request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
   });
 }
+// Some private WebKit sessions accept byte buffers in IndexedDB but reject Files.
+// Use the regular storage format whenever possible and keep the original bytes.
+function visitImages(record, visit) {
+  for (const art of Object.values(record?.artwork || {})) {
+    for (const key of ['file', 'originalFile']) if (art?.[key]) visit(art, key);
+  }
+  for (const key of Object.keys(record?.photos || {})) visit(record.photos, key);
+}
+async function portableDraft(record) {
+  const copy = structuredClone(record), tasks = [];
+  visitImages(copy, (item, key) => {
+    const file = item[key];
+    tasks.push(file.arrayBuffer().then(bytes => {
+      item[key] = { bytes, name: file.name, type: file.type, lastModified: file.lastModified };
+    }));
+  });
+  await Promise.all(tasks);
+  return copy;
+}
+function restoreImages(record) {
+  visitImages(record, (item, key) => {
+    const file = item[key];
+    if (file.bytes instanceof ArrayBuffer) {
+      item[key] = new File([file.bytes], file.name, { type: file.type, lastModified: file.lastModified });
+    }
+  });
+  return record;
+}
+let storeAsBytes = false;
 async function databaseTask(write = false) {
   const db = await openDatabase();
-  try { return await new Promise((resolve, reject) => {
+  const transact = record => new Promise((resolve, reject) => {
     const transaction = db.transaction('drafts', write ? 'readwrite' : 'readonly');
-    const request = write ? transaction.objectStore('drafts').put(draft, 'pilot') : transaction.objectStore('drafts').get('pilot');
+    const store = transaction.objectStore('drafts');
+    const request = write ? store.put(record, 'pilot') : store.get('pilot');
     transaction.oncomplete = () => resolve(request.result);
-    transaction.onerror = () => reject(transaction.error); transaction.onabort = () => reject(transaction.error);
-  }); } finally { db.close(); }
+    transaction.onerror = transaction.onabort = event =>
+      reject(event?.target?.error || transaction.error || new Error('Device storage is unavailable.'));
+  });
+  try {
+    if (!write) return restoreImages(await transact());
+    if (!storeAsBytes) {
+      try { return await transact(draft); }
+      catch (error) {
+        if (error.name !== 'DataCloneError' && !/blob|file data/i.test(error.message)) throw error;
+        storeAsBytes = true;
+      }
+    }
+    return await transact(await portableDraft(draft));
+  } finally { db.close(); }
 }
 function selection() {
   draft.color = $('color').value; draft.size = $('size').value;
@@ -119,7 +202,7 @@ async function save() {
 }
 for (const v of VIEWS) {
   const button = document.createElement('button'); button.className = 'btn'; button.type = 'button'; button.dataset.view = v; button.textContent = ZONES[v].label;
-  button.onclick = () => { view = v; selectedLayer = 'image'; drag = null; render(); }; $('views').append(button);
+  button.onclick = () => { if ($('editMessage') && !processing) $('editMessage').textContent = ''; view = v; selectedLayer = 'image'; drag = null; render(); }; $('views').append(button);
 }
 function updateColors() {
   const colors = colorsForProduct(draft.product);
@@ -149,8 +232,47 @@ for (const [id, delta] of [['quantityMinus', -1], ['quantityPlus', 1]]) $(id).on
   $('quantity').onchange();
 };
 $('uploadArtwork').onclick = () => { if (!busy) $('upload').click(); };
-if ($('printMethod')) $('printMethod').onchange = () => { try { selection(); checkout.refresh(); status(`${PRINT_METHODS[draft.printMethod]} selected. Review your updated price.`); } catch (error) { status(error.message); } };
+for (const button of $('printChoices')?.children || []) button.onclick = () => {
+  $('printMethod').value = button.dataset.value;
+  $('printMethod').onchange();
+};
+if ($('printMethod')) $('printMethod').onchange = () => {
+  draft.printMethod = $('printMethod').value;
+  syncMethod();
+  checkout.refresh();
+  try { selection(); status(`${PRINT_METHODS[draft.printMethod]} selected. Review your updated price.`); }
+  catch (error) { status(error.message); }
+};
 $('saveDraft').onclick = save;
+function message(text) {
+  if ($('editMessage')) $('editMessage').textContent = text;
+  status(text);
+}
+if ($('replaceArtwork')) $('replaceArtwork').onclick = () => $('uploadArtwork').click();
+if ($('removeImageBackground')) $('removeImageBackground').onclick = async () => {
+  const layer = selected(), side = view;
+  if (processing || layer?.kind !== 'image' || $('upload').disabled) return;
+  const art = layer.data;
+  if (art.originalFile) {
+    art.file = art.originalFile; art.name = art.file.name; delete art.originalFile;
+    message('Original image restored.'); render(); return;
+  }
+  processing = art;
+  message('Removing the background from your ' + zoneFor(draft, side).label.toLowerCase() + ' image…');
+  syncImageTools(layer); checkout.refresh();
+  const original = art.file;
+  try {
+    const result = await removeEverydayBackground(original);
+    await readImage(result);
+    if (draft.artwork[side] !== art || art.file !== original) return;
+    art.originalFile = original; art.file = result; art.name = result.name;
+    message(zoneFor(draft, side).label + ' background removed. Use Restore Original to undo.');
+  } catch (error) {
+    message('Image unchanged. ' + (error.message || 'Please try again later.'));
+  } finally {
+    processing = null; render();
+  }
+};
 if ($('resetPhotos')) $('resetPhotos').onclick = () => { draft.photos = {}; status('Standard garment previews restored.'); render(); };
 for (const [id, photoMode] of [['upload', false], ['photo', true]]) $(id).onchange = async event => {
   const file = event.target.files[0], targetView = view, key = assetKey(), targetProduct = draft.product;
@@ -158,14 +280,28 @@ for (const [id, photoMode] of [['upload', false], ['photo', true]]) $(id).onchan
     const image = await readImage(file);
     if (draft.product !== targetProduct) throw new Error('Garment changed during upload. Please select the image again.');
     if (photoMode) draft.photos[key] = file;
-    else { draft.artwork[targetView] = { ...draft.artwork[targetView], name: file.name, file, placement: fitArtwork(image.width, image.height, zoneFor(draft, targetView)) }; selectedLayer = 'image'; }
+    else {
+      const texts = draft.artwork[targetView]?.texts;
+      draft.artwork[targetView] = { ...(texts ? { texts } : {}), name: file.name, file, placement: fitArtwork(image.width, image.height, zoneFor(draft, targetView)) };
+      if (view === targetView) selectedLayer = 'image';
+      if ($('editMessage')) $('editMessage').textContent = '';
+    }
     status(photoMode ? 'Photo added. Guide calibration remains provisional.' : 'Original artwork retained. Adjust its print size and position.'); render();
-  } catch (error) { status(error.message); }
+    if (!photoMode && view === targetView && globalThis.matchMedia?.('(max-width: 850px)').matches) {
+      const workspace = $('designWorkspace');
+      const fits = workspace.offsetHeight + 66 <= window.innerHeight;
+      (fits ? workspace : $('artworkStage')).scrollIntoView({ block: 'start' });
+    }
+  } catch (error) {
+    message(error.message);
+    $('editMessage')?.scrollIntoView?.({ block: 'nearest' });
+  }
   finally { event.target.value = ''; }
 };
 function removeSelected() {
   const layer = selected(), art = draft.artwork[view]; if (!layer) return;
-  if (layer.kind === 'image') { delete art.file; delete art.name; }
+  if (layer.kind === 'image') { delete art.file; delete art.name; delete art.originalFile;
+    if ($('editMessage')) $('editMessage').textContent = ''; }
   else art.texts = art.texts.filter(item => item.id !== layer.id);
   if (!artworkLayers(art).length) delete draft.artwork[view];
   selectedLayer = 'image'; status(`Selected item removed from ${zoneFor(draft, view).label.toLowerCase()}. Other zones are unchanged.`); render();
@@ -196,15 +332,18 @@ canvas.onpointerdown = event => {
   const p = point(event), box = guide(), current = selected();
   if (current) {
     const a = current.data.placement;
+    const radius = event.pointerType === 'touch'
+      ? Math.min(18 * 800 / canvas.getBoundingClientRect().width, Math.min(a.width,a.height)*box.scale*.4) : 14;
     for (const [right,bottom] of [[false,false],[true,false],[false,true],[true,true]]) {
       const cx = box.x + (a.x + (right ? a.width : 0))*box.scale, cy = box.y + (a.y + (bottom ? a.height : 0))*box.scale;
-      if (Math.hypot(p.x-cx,p.y-cy) <= 14) { drag = { mode:'resize', right, bottom, original:{...a}, id:current.id, view }; canvas.setPointerCapture(event.pointerId); return; }
+      if (Math.hypot(p.x-cx,p.y-cy) <= radius) { drag = { mode:'resize', right, bottom, original:{...a}, id:current.id, view }; canvas.setPointerCapture(event.pointerId); return; }
     }
   }
   const x = (p.x-box.x)/box.scale, y = (p.y-box.y)/box.scale;
   const layer = artworkLayers(draft.artwork[view]).reverse().find(item => { const a = item.data.placement; return x >= a.x && x <= a.x+a.width && y >= a.y && y <= a.y+a.height; });
   if (!layer) return;
-  selectedLayer = layer.id; drag = { mode:'move', x:x-layer.data.placement.x, y:y-layer.data.placement.y, id:layer.id, view }; canvas.setPointerCapture(event.pointerId); render();
+  if (selectedLayer !== layer.id) { selectedLayer = layer.id; controls(); schedulePreview(); }
+  drag = { mode:'move', x:x-layer.data.placement.x, y:y-layer.data.placement.y, id:layer.id, view }; canvas.setPointerCapture(event.pointerId);
 };
 canvas.onpointermove = event => {
   if (!drag || drag.view !== view) return;
@@ -217,13 +356,14 @@ canvas.onpointermove = event => {
     const width = layer.kind === 'image' ? Math.min(wanted,zone.width*8,zone.height*8/ratio) : Math.min(wanted, drag.right ? zone.width-anchorX : anchorX, (drag.bottom ? zone.height-anchorY : anchorY)/ratio), height = width*ratio;
     if (width > 0) { const next = {x:drag.right?anchorX:anchorX-width,y:drag.bottom?anchorY:anchorY-height,width,height}; layer.data.placement = layer.kind === 'image' ? constrainImagePlacement(next,zone) : next; }
   }
-  connectEverydayAccount({ saveDraft: async () => { selection(); await databaseTask(true); }, status });
-  render();
+  schedulePreview();
 };
+// Run before the pinch handler consumes the final touch.
+for (const type of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(type, review, true);
 canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = () => { drag = null; };
 installArtworkPinch(canvas, {
   selection: () => { const layer=selected(); return !busy && !$('upload').disabled && layer ? {key:[draft.product,draft.color,view,layer.id].join(':'),placement:layer.data.placement,zone:zoneFor(draft,view),allowOverflow:layer.kind==='image'} : null; },
-  apply: (placement,key) => { const layer=selected(); if(layer && key===[draft.product,draft.color,view,layer.id].join(':')){layer.data.placement=placement;render();} },
+  apply: (placement,key) => { const layer=selected(); if(layer && key===[draft.product,draft.color,view,layer.id].join(':')){layer.data.placement=placement;schedulePreview();} },
   cancelDrag: () => { drag=null; }
 });
 
@@ -263,7 +403,7 @@ try {
 } catch { status('Device draft storage is unavailable. You can still preview, but saving may fail.'); }
 finally {
   busy = false; inputs.forEach(input => input.disabled = false);
-  checkout = connectEverydayCheckout({ getDraft: () => { selection(); return draft; }, saveDraft: () => databaseTask(true), status });
+  checkout = connectEverydayCheckout({ editingImage: () => !!processing, getDraft: () => { selection(); return draft; }, saveDraft: () => databaseTask(true), status });
   connectEverydayAccount({ saveDraft: async () => { selection(); await databaseTask(true); }, status });
   render();
 }
@@ -276,4 +416,4 @@ installTryOn(async () => {
     const ctx=frame.getContext('2d');ctx.globalCompositeOperation='destination-in';ctx.drawImage(mask,0,0);mask.close();
   }
   return new Promise(resolve=>frame.toBlob(resolve,'image/png'));
-}, document.querySelector?.('.canvas-tools'));
+}, $('downloadPreview').parentElement);

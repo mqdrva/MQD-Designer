@@ -35,36 +35,61 @@ async function modelImage(product, view) {
   if (!models.has(url)) models.set(url, fetch(url).then(response => { if (!response.ok) throw new Error('Garment image unavailable.'); return response.blob(); }).then(bitmap).catch(error => { models.delete(url); throw error; }));
   return models.get(url);
 }
-export async function drawPreview(canvas, draft, view, { guides = false, draftLabel = false } = {}) {
-  const ctx = canvas.getContext('2d'), customPhoto = draft.photos[photoKey(draft, view)];
-  const background = customPhoto ? await bitmap(customPhoto) : await modelImage(draft.product, view);
-  const art = draft.artwork[view], artwork = art?.file ? await bitmap(art.file) : null, box = guideFor(draft, view);
-  ctx.clearRect(0, 0, 800, 900); ctx.fillStyle = '#f7f7f7'; ctx.fillRect(0, 0, 800, 900);
-  let shading;
-  if (customPhoto) {
-    const scale = Math.min(800 / background.width, 900 / background.height);
-    ctx.drawImage(background, (800 - background.width * scale) / 2, (900 - background.height * scale) / 2, background.width * scale, background.height * scale);
-  } else {
-    shading = document.createElement('canvas'); shading.width = 800; shading.height = 900;
-    const layer = shading.getContext('2d'); layer.fillStyle = COLOR_PREVIEW[draft.color]; layer.fillRect(0, 0, 800, 900);
-    layer.globalCompositeOperation = 'multiply'; layer.drawImage(background, 0, 0);
-    layer.globalCompositeOperation = 'destination-in'; layer.drawImage(background, 0, 0);
-    ctx.save(); ctx.shadowColor = '#00000020'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 10; ctx.drawImage(shading, 0, 0); ctx.restore();
+function surface(cache, key) {
+  if (!cache[key]) {
+    const layer = document.createElement('canvas');
+    layer.width = 800; layer.height = 900;
+    cache[key] = layer;
   }
-  if (artworkLayers(art).length) {
-    await loadTextFonts(art);
-    const overlay = document.createElement('canvas'); overlay.width = 800; overlay.height = 900;
-    const layer = overlay.getContext('2d');
-    for (const item of artworkLayers(art)) {
+  return cache[key];
+}
+
+// The interactive editor owns one scratch set. PNGs and checkout get isolated surfaces.
+export async function drawPreview(canvas, draft, view, { guides = false, draftLabel = false, cache = {}, current = () => true } = {}) {
+  const ctx = canvas.getContext('2d'), customPhoto = draft.photos[photoKey(draft, view)];
+  const art = draft.artwork[view], items = artworkLayers(art), box = guideFor(draft, view);
+  const [background, artwork] = await Promise.all([
+    customPhoto ? bitmap(customPhoto) : modelImage(draft.product, view),
+    art?.file ? bitmap(art.file) : null,
+    art?.texts?.length ? loadTextFonts(art) : null
+  ]);
+  // Do not touch shared surfaces until all asynchronous loads have finished.
+  if (!current()) return;
+  const base = surface(cache, 'base');
+  if (cache.background !== background || cache.color !== draft.color) {
+    const garment = base.getContext('2d');
+    garment.fillStyle = '#f7f7f7'; garment.fillRect(0, 0, 800, 900);
+    if (customPhoto) {
+      const scale = Math.min(800 / background.width, 900 / background.height);
+      garment.drawImage(background, (800 - background.width * scale) / 2, (900 - background.height * scale) / 2, background.width * scale, background.height * scale);
+    } else {
+      const shading = surface(cache, 'mask'), layer = shading.getContext('2d');
+      layer.save();
+      layer.fillStyle = COLOR_PREVIEW[draft.color]; layer.fillRect(0, 0, 800, 900);
+      layer.globalCompositeOperation = 'multiply'; layer.drawImage(background, 0, 0);
+      layer.globalCompositeOperation = 'destination-in'; layer.drawImage(background, 0, 0);
+      layer.restore();
+      garment.save(); garment.shadowColor = '#00000020'; garment.shadowBlur = 16; garment.shadowOffsetY = 10; garment.drawImage(shading, 0, 0); garment.restore();
+    }
+    cache.background = background; cache.color = draft.color;
+  }
+  ctx.drawImage(base, 0, 0);
+  if (items.length) {
+    const overlay = surface(cache, 'overlay'), layer = overlay.getContext('2d');
+    layer.clearRect(0, 0, 800, 900);
+    for (const item of items) {
       const p = item.data.placement, target = { x: box.x + p.x * box.scale, y: box.y + p.y * box.scale, width: p.width * box.scale, height: p.height * box.scale };
       if (item.kind === 'image') layer.drawImage(artwork, target.x, target.y, target.width, target.height);
       else drawText(layer, item.data, target);
     }
     if (!customPhoto) {
-      const mask = document.createElement('canvas'); mask.width = 800; mask.height = 900; mask.getContext('2d').drawImage(overlay, 0, 0);
+      const mask = surface(cache, 'mask'), alpha = mask.getContext('2d');
+      alpha.clearRect(0, 0, 800, 900); alpha.drawImage(overlay, 0, 0);
+      layer.save();
       layer.globalCompositeOperation = 'multiply'; layer.drawImage(background, 0, 0);
       layer.globalCompositeOperation = 'destination-in'; layer.drawImage(mask, 0, 0);
       layer.drawImage(background, 0, 0);
+      layer.restore();
     }
     ctx.save(); ctx.beginPath(); ctx.rect(box.x, box.y, box.width, box.height); ctx.clip(); ctx.drawImage(overlay, 0, 0); ctx.restore();
   }

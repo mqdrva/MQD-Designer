@@ -17,9 +17,13 @@ function element(id = '') {
 let nodes;
 function setup() {
   nodes = new Map();
-  const ids = ['product','color','size','quantity','printMethod','saveDraft','views','zoneLabel','emptyPhoto','artworkHeading','artName','remove','review','upload','photo','status','downloadPreview','productChoices','colorChoices','sizeChoices','colorName','quantityMinus','quantityPlus','uploadArtwork','layers','addText','textTools','textContent','textFont','textColor','textOutline','textOutlineColor','textAlign','textBold','textItalic','smaller','larger','centerArtwork'];
+  const ids = ['printChoices','currentMethod','imageActions','editLabel','removeImageBackground','replaceArtwork','editMessage','product','color','size','quantity','printMethod','saveDraft','views','zoneLabel','emptyPhoto','artworkHeading','artName','remove','review','upload','photo','status','downloadPreview','productChoices','colorChoices','sizeChoices','colorName','quantityMinus','quantityPlus','uploadArtwork','layers','addText','textTools','textContent','textFont','textColor','textOutline','textOutlineColor','textAlign','textBold','textItalic','smaller','larger','centerArtwork'];
   for (const id of ids) nodes.set(id, element(id));
   nodes.get('printMethod').value='transfer';
+  for (const value of ['transfer','dtf','dtg']) {
+    const button = element(); button.dataset.value = value;
+    nodes.get('printChoices').append(button);
+  }
   const canvas = createCanvas(800, 900); const events = new EventTarget(); canvas.addEventListener = events.addEventListener.bind(events); canvas.removeEventListener = events.removeEventListener.bind(events); canvas.dispatchEvent = events.dispatchEvent.bind(events); canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 900 }); canvas.setPointerCapture = () => {}; nodes.set('preview', canvas);
   globalThis.document = { getElementById: id => nodes.get(id), querySelectorAll: () => [...nodes.values()], createElement: tag => {
     if (tag !== 'canvas') return element();
@@ -90,7 +94,10 @@ assert(nodes.get('zoneLabel').textContent.includes('12 × 15'), 'Hoodie uses the
 nodes.get('sizeChoices').children.find(button => button.dataset.value === '4XL').onclick();await wait();
 nodes.get('quantity').value = '1.5'; await nodes.get('saveDraft').onclick(); assert.equal(stored, undefined);
 nodes.get('quantity').value = '3'; await nodes.get('saveDraft').onclick();
-nodes.get('printMethod').value='dtg';nodes.get('printMethod').onchange();await nodes.get('saveDraft').onclick();
+nodes.get('printChoices').children[2].onclick();
+assert.equal(nodes.get('printMethod').value, 'dtg');
+assert.equal(nodes.get('currentMethod').textContent, 'DTG');
+await nodes.get('saveDraft').onclick();
 assert.equal(stored.product, 'everyday-hoodie'); assert.equal(stored.quantity, 3);
 assert.equal(stored.size, '4XL');
 assert.equal(stored.printMethod,'dtg');
@@ -113,10 +120,14 @@ assert.equal(nodes.get('product').value, 'everyday-hoodie'); assert.equal(nodes.
 assert.equal(nodes.get('size').value,'4XL','A saved 4XL device draft restores its size');
 assert.equal(nodes.get('printMethod').value,'dtg','The chosen print method restores with the original artwork');
 assert.equal(nodes.get('artName').textContent, 'customer-logo.png');
+assert.equal(nodes.get('printChoices').children[2].attributes['aria-pressed'], 'true');
+assert.equal(nodes.get('imageActions').hidden, false);
+assert.equal(nodes.get('removeImageBackground').textContent, 'Remove Background');
 await nodes.get('saveDraft').onclick();
 assert(stored.artwork.right.placement.width > 3, 'Draft restoration preserves the oversize crop');
 // Actual text/image selection, corner resizing and independent deletion.
 nodes.get('addText').onclick(); await wait();
+assert.equal(nodes.get('imageActions').hidden, true);
 nodes.get('textContent').value = 'MY TEAM'; nodes.get('textContent').oninput(); await wait();
 nodes.get('smaller').onclick(); await wait(); await nodes.get('saveDraft').onclick();
 assert.equal(stored.artwork.front.texts[0].text,'MY TEAM');
@@ -132,6 +143,21 @@ const textExport = createCanvas(800,900); await drawPreview(textExport, stored, 
 assert.deepEqual(Buffer.from(await downloads.at(-1).blob.arrayBuffer()), textExport.toBuffer('image/png'), 'PNG preserves text and image layers');
 nodes.get('remove').onclick(); await wait(); await nodes.get('saveDraft').onclick();
 assert.equal(stored.artwork.front.texts.length,0); assert(stored.artwork.front.file,'Removing selected text preserves image');
+// The drag path reuses the decoded logo and canvases. It should not rebuild the layer list.
+await wait();
+const beforeDrag = nodes.get('layers').children[0], oldBitmap = globalThis.createImageBitmap;
+const create = document.createElement; let decodes = 0, allocations = 0;
+document.createElement = tag => { if (tag === 'canvas') allocations++; return create(tag); };
+globalThis.createImageBitmap = blob => { decodes++; return oldBitmap(blob); };
+const box = stored.artwork.front.placement;
+const center = event(guide.x + (box.x + box.width / 2) * guide.scale, guide.y + (box.y + box.height / 2) * guide.scale);
+c.onpointerdown(center);
+for (let n=1; n<=12; n++) c.onpointermove(event(center.clientX+n, center.clientY));
+c.onpointerup(); await wait(); await nodes.get('saveDraft').onclick();
+assert(Math.abs(stored.artwork.front.placement.x - box.x - 12 / guide.scale) < 1e-6);
+assert.equal(nodes.get('layers').children[0], beforeDrag);
+assert.equal(decodes, 0); assert.equal(allocations, 0);
+globalThis.createImageBitmap = oldBitmap; document.createElement = create;
 const navigation = fs.readFileSync(new URL('v20/everyday-entry.js', root), 'utf8');
 const actions = element(), navigationDocument = { querySelector: () => actions, getElementById: () => null, createElement: () => element() };
 vm.runInNewContext(navigation, { URLSearchParams, location: { search: '' }, document: navigationDocument }); assert.equal(actions.children.length, 1); assert.equal(actions.children[0].href, '/everyday.html');
