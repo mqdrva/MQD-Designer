@@ -1,4 +1,4 @@
-import {captureHatPreview, hatRequestDesign} from './visual.js?v=hat-launch1';
+import {captureHatPreview, hatRequestDesign} from './visual.js?v=hat-mobile1';
 import {hatQuote} from './quote-api.js';
 
 const form = document.getElementById('hat-request');
@@ -8,6 +8,7 @@ let previousRequest;
 
 form.addEventListener('submit',async event=>{
   event.preventDefault();
+  if (submit.disabled) return;
   try {
     const {artwork,machine,design} = hatRequestDesign();
     const data = new FormData(form);

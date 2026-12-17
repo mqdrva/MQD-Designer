@@ -12,6 +12,13 @@ const actionsHome=document.createComment('Desktop header actions');
 const actionsMenu=document.createElement('details');
 const editorTools=document.querySelector('.editor-toolbar');
 const toolsHome=document.createComment('Desktop editor tools');
+const hatCart=new URLSearchParams(location.search).get('product')==='hat' ? document.getElementById('hat-mobile-cart') : null;
+const hatCartButtons=hatCart ? ['addToCart','cartButton'].map(id=>document.getElementById(id)).filter(Boolean) : [];
+const hatCartSlots=hatCartButtons.map(button=>{
+  const slot=document.createComment('Hat cart button');
+  button.before(slot);
+  return slot;
+});
 let helpHome=null;
 editorTools?.before(toolsHome);
 actionsMenu.className='mobile-studio-menu';
@@ -30,6 +37,19 @@ function placeHeaderActions(){
 }
 topActions?.addEventListener('click',event=>{if(event.target.closest('button,a'))actionsMenu.open=false;});
 placeHeaderActions();
+function placeHatCart(){
+  if(hatCartButtons.length!==2)return;
+  const show=mobile.matches&&document.getElementById('productSelect')?.value==='hat';
+  if(hatCart.hidden===!show)return;
+  if(show)hatCart.append(...hatCartButtons);
+  else hatCartButtons.forEach((button,i)=>hatCartSlots[i].after(button));
+  hatCart.hidden=!show;
+  document.body.classList.toggle('hat-cart-docked',show);
+}
+if(hatCart){
+  window.addEventListener('DOMContentLoaded',placeHatCart);
+  window.addEventListener('mqd:product-changed',placeHatCart);
+}
 const helpObserver=new MutationObserver(()=>{
   if(document.getElementById('mqdHelpLauncher')){placeHeaderActions();helpObserver.disconnect();}
 });
@@ -113,7 +133,7 @@ studio.addEventListener('click',event=>{
 });
 editButton.addEventListener('click',()=>setSheet('edit'));
 doneButton.addEventListener('click',()=>{sheetOpen=false;render();editButton.focus();});
-mobile.addEventListener?.('change',()=>{placeHeaderActions();syncSelection();render();});
+mobile.addEventListener?.('change',()=>{placeHeaderActions();placeHatCart();syncSelection();render();});
 window.addEventListener('mqd:selection-changed',event=>syncSelection(event.detail));
 document.getElementById('editorCanvas')?.addEventListener('pointerup',event=>{
   canvasPointers.delete(event.pointerId);canvasGesture=canvasPointers.size>0;

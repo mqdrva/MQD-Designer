@@ -372,6 +372,15 @@ $('mobile-request-quote').addEventListener('click', () => {
   heading.scrollIntoView({block:'start'});
 });
 
+if ('IntersectionObserver' in window) {
+  const quotePanel = $('hat-request').closest('.request-panel');
+  const mobileBar = $('mobile-request-quote').closest('.mobile-quote-bar');
+  const observer = new IntersectionObserver(([entry]) => {
+    mobileBar.classList.toggle('quote-form-in-view', entry.isIntersecting);
+  }, {rootMargin:'0px 0px -72px 0px'});
+  observer.observe(quotePanel);
+}
+
 function updateMachineStatus() {
   if (!machineFile) return;
   const {file, mode, design} = machineFile;

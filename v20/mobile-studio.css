@@ -152,3 +152,31 @@
   .mobile-design-studio .sidebar-ux-tabs{display:none}
   .mobile-design-studio[data-mobile-workspace="order"] .sidebar-ux-panels{padding-top:0}
 }
+
+.hat-mobile-cart { display:none; }
+@media(max-width:850px){
+  body.hat-cart-docked {
+    --hat-mobile-cart-height: calc(65px + env(safe-area-inset-bottom));
+    padding-bottom:var(--hat-mobile-cart-height);
+  }
+  .hat-mobile-cart:not([hidden]){
+    position:fixed;
+    inset:auto 0 0;
+    z-index:19;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    gap:8px;
+    min-height:var(--hat-mobile-cart-height);
+    padding:8px 12px calc(8px + env(safe-area-inset-bottom));
+    background:#fff;
+    border-top:1px solid #e7e7e7;
+  }
+  .hat-mobile-cart .btn { min-height:44px; }
+  body.hat-cart-docked .app.mobile-design-studio[data-mobile-workspace="canvas"] {
+    height:calc(100dvh - 150px - var(--hat-mobile-cart-height));
+  }
+  body.hat-cart-docked .mobile-design-studio[data-mobile-workspace="order"]>.control-pane {
+    min-height:calc(100dvh - 59px - var(--hat-mobile-cart-height));
+  }
+}
