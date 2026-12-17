@@ -4,7 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.95.0";
 import Stripe from "npm:stripe@22.4.0";
 import { shippingCentsForQuantity } from "../_shared/mqd-shipping.js";
 import { garmentPriceCents, pricingEpoch, halloweenActive, blackFridayEligible, BLACK_FRIDAY_ID } from "../_shared/mqd-promotion-pricing.js";
-import { isEveryday, everydayCheckout, everydayPricing, EverydayError } from "../_shared/mqd-everyday.js";
+import { isEveryday, everydayCheckout, everydayRetailPricing, EverydayError } from "../_shared/mqd-everyday.js";
 
 const SITE_URL = "https://mymerchnow.app/";
 const LEGACY_SITE_ORIGIN = "https://mqd-designer-vercel.vercel.app";
@@ -130,7 +130,7 @@ Deno.serve(async (req: Request) => {
     catch (error) { return json(req, { error: error instanceof Error ? error.message : "Invalid transfer design" }, 409); }
     const pricingTime = Date.now();
     const hasEveryday = orders.some((order: any) => isEveryday(order.product_id));
-    const everydayConfig = hasEveryday ? everydayPricing(Deno.env.get("MQD_EVERYDAY_PRICING")) : null;
+    const everydayConfig = hasEveryday ? everydayRetailPricing(Deno.env.get("MQD_EVERYDAY_PRICING")) : null;
     const promotion = pricingEpoch(pricingTime, { includeBlackFriday: orders.some(order => blackFridayEligible(order.product_id)) });
     const promotionId = promotion + (everydayConfig ? `-everyday-${everydayConfig.version}` : "");
     const lineItems: any[] = [];

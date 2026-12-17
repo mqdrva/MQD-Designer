@@ -5,7 +5,7 @@ import {constrainImagePlacement,orderSheet} from '../v20/everyday-contract.js';
 import {printArtwork,printMetadata} from '../v20/everyday-layers.js';
 import {buildEverydaySubmission,submissionFingerprint} from '../v20/everyday-checkout.js';
 import {validateEverydayFiles} from '../supabase/functions/_shared/mqd-everyday-submit.js';
-import {validateEveryday,everydayPricing} from '../supabase/functions/_shared/mqd-everyday.js';
+import {validateEveryday,everydayRetailPricing} from '../supabase/functions/_shared/mqd-everyday.js';
 import fs from 'node:fs';
 const makeCanvas=()=>{const c=createCanvas(1,1);c.toBlob=fn=>fn(new Blob([c.toBuffer('image/png')],{type:'image/png'}));return c;};
 globalThis.document={createElement:makeCanvas};
@@ -29,12 +29,12 @@ assert.deepEqual(art.placement,p,'Export does not alter editing placement');
 assert(pinchPlacement({x:0,y:.75,width:3,height:1.5},2,zone,true).width>3);
 assert.equal(pinchPlacement({x:0,y:.75,width:3,height:1.5},2,zone).width,3,'Text remains bounded');
 assert(constrainImagePlacement({...p,x:-1000},zone).x+p.width>0);
-const pricing=everydayPricing(fs.readFileSync(new URL('../config/everyday-pricing.example.json',import.meta.url),'utf8'));
+const pricing=everydayRetailPricing(fs.readFileSync(new URL('../config/everyday-pricing.example.json',import.meta.url),'utf8'));
 for(const product of ['everyday-tshirt','everyday-long-sleeve','everyday-hoodie','everyday-polo']){
  const draft={product,color:'White',size:'L',quantity:1,photos:{},artwork:{}};
  for(const view of ['front','back','left','right']){
   const body=['front','back'].includes(view)&&!(product==='everyday-polo'&&view==='front');
-  const z=body?{width:12,height:15}:zone;
+  const z=body?{width:8.5,height:11}:zone;
   draft.artwork[view]={file,name:file.name,placement:{x:-z.width,y:0,width:z.width*3,height:z.height}};
  }
  const sheet=orderSheet(draft);

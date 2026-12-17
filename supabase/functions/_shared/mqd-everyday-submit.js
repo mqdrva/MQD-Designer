@@ -1,6 +1,6 @@
 import { isOrderAccount } from './mqd-customer-identity.js';
 import { boundedFormData, validateGuestFiles, consumeBudget, UploadError } from './mqd-upload-guard.js';
-import { EVERYDAY_VIEWS, EVERYDAY_CATALOG, EVERYDAY_PRINT_METHODS, everydayPrintMethod, everydayPricing, everydayQuote, everydayZone, validateEveryday, EverydayError } from './mqd-everyday.js';
+import { EVERYDAY_VIEWS, EVERYDAY_CATALOG, EVERYDAY_PRINT_METHODS, everydayPrintMethod, everydayRetailPricing, everydayQuote, everydayZone, validateEveryday, EverydayError } from './mqd-everyday.js';
 
 const safe = name => name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 160);
 const uuid = token => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token);
@@ -18,7 +18,7 @@ function textMetadata(sheet, view) {
     if (location.sourceFilename || location.printRasterDpi) throw new EverydayError('Print file metadata is incomplete.'); return {};
   }
   if (!Array.isArray(location.texts) || !location.texts.length || location.texts.length > 5 || location.printRasterDpi !== 300 || location.filename !== `${view}-print.png`) throw new EverydayError('Invalid text print file.');
-  const ids = new Set(), zone = everydayZone(sheet.product, sheet.size, view);
+  const ids = new Set(), zone = everydayZone(sheet.product, sheet.size, view, everydayPrintMethod(sheet.printMethod));
   const texts = location.texts.map(text => {
     if (!uuid(text?.id || '') || ids.has(text.id) || typeof text.text !== 'string' || !text.text.trim() || text.text.length > 200 || text.text.split('\n').length > 6 || !['Inter','Montserrat','Oswald','Bebas Neue','Anton','Lobster','Pacifico','Permanent Marker'].includes(text.font) || !/^#[0-9a-f]{6}$/i.test(text.color || '') || !/^#[0-9a-f]{6}$/i.test(text.outlineColor || '') || !Number.isFinite(text.outline) || text.outline < 0 || text.outline > 10 || typeof text.bold !== 'boolean' || typeof text.italic !== 'boolean' || !['left','center','right'].includes(text.align)) throw new EverydayError('Invalid text style.');
     ids.add(text.id); const p = text.placement;
@@ -62,7 +62,7 @@ export function everydayHandler({ createClient, env, testOnly = false }) {
     const uploadedPaths = [];
     try {
       if (!['GET', 'POST'].includes(req.method)) return json({ error: 'Method not allowed' }, 405);
-      const config = everydayPricing(env('MQD_EVERYDAY_PRICING'));
+      const config = everydayRetailPricing(env('MQD_EVERYDAY_PRICING'));
       if (req.method === 'GET') return json({ ok: true, pricing: config });
       const url = env('SUPABASE_URL'), key = env('SUPABASE_SERVICE_ROLE_KEY') || env('SUPABASE_SECRET_KEY');
       if (!url || !key) return json({ error: 'Backend service credentials are not configured' }, 503);
@@ -80,6 +80,7 @@ export function everydayHandler({ createClient, env, testOnly = false }) {
       let payload;
       try { payload = JSON.parse(raw); } catch { throw new EverydayError('Invalid Everyday design payload.'); }
       if (!uuid(payload.submissionToken || '')) throw new EverydayError('Invalid Everyday upload request.');
+      if (payload.quote?.version !== config.version) throw new EverydayError('The price or print area changed. Refresh the designer and review your artwork.', 409);
       const sheet = validateEveryday(payload), quote = everydayQuote(payload, config);
       if (payload.quote?.version !== quote.version || payload.quote?.unitCents !== quote.unitCents) throw new EverydayError('The price changed. Review the updated price and try again.', 409);
       const guestToken = String(form.get('guestToken') || '');
@@ -94,7 +95,7 @@ export function everydayHandler({ createClient, env, testOnly = false }) {
       // Canonical metadata excludes arbitrary client fields and garment background colors.
       const originalHashes = {};
       for (let i = 0; i < files.length; i++) if (['original-source','upload-source'].includes(metadata[i].kind)) originalHashes[(metadata[i].kind === 'upload-source' ? 'upload:' : '') + metadata[i].zone] = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await files[i].arrayBuffer()))).map(x => x.toString(16).padStart(2,'0')).join('');
-      const saved = { schemaVersion: 1, range: 'everyday', productionReady: false, product: { id: sheet.product, name: `${EVERYDAY_CATALOG[sheet.product].name} · ${quote.printMethodLabel}`, price: quote.unitCents / 100 }, quote, originalHashes, everyday: { schemaVersion: 1, range: 'everyday', product: sheet.product, blankStyle: EVERYDAY_CATALOG[sheet.product].blankStyle, color: sheet.color, size: sheet.size, quantity: sheet.quantity, printMethod: quote.printMethod, printMethodLabel: quote.printMethodLabel, units: 'inches', locations: Object.fromEntries(EVERYDAY_VIEWS.map(v => [v, sheet.locations[v].status === 'No print' ? { status: 'No print' } : { zone: v === 'front' && sheet.product === 'everyday-polo' ? 'Wearer left chest' : ({ front: 'Front', back: 'Back', left: 'Left sleeve', right: 'Right sleeve' })[v], bounds: everydayZone(sheet.product, sheet.size, v), filename: sheet.locations[v].filename, x: sheet.locations[v].x, y: sheet.locations[v].y, width: sheet.locations[v].width, height: sheet.locations[v].height, ...textMetadata(sheet, v) }])) }, orderOptions: [{ size: sheet.size, quantity: sheet.quantity }], totalQuantity: sheet.quantity };
+      const saved = { schemaVersion: 1, range: 'everyday', productionReady: false, product: { id: sheet.product, name: `${EVERYDAY_CATALOG[sheet.product].name} · ${quote.printMethodLabel}`, price: quote.unitCents / 100 }, quote, originalHashes, everyday: { schemaVersion: 1, range: 'everyday', product: sheet.product, blankStyle: EVERYDAY_CATALOG[sheet.product].blankStyle, color: sheet.color, size: sheet.size, quantity: sheet.quantity, printMethod: quote.printMethod, printMethodLabel: quote.printMethodLabel, units: 'inches', locations: Object.fromEntries(EVERYDAY_VIEWS.map(v => [v, sheet.locations[v].status === 'No print' ? { status: 'No print' } : { zone: v === 'front' && sheet.product === 'everyday-polo' ? 'Wearer left chest' : ({ front: 'Front', back: 'Back', left: 'Left sleeve', right: 'Right sleeve' })[v], bounds: everydayZone(sheet.product, sheet.size, v, everydayPrintMethod(sheet.printMethod)), filename: sheet.locations[v].filename, x: sheet.locations[v].x, y: sheet.locations[v].y, width: sheet.locations[v].width, height: sheet.locations[v].height, ...textMetadata(sheet, v) }])) }, orderOptions: [{ size: sheet.size, quantity: sheet.quantity }], totalQuantity: sheet.quantity };
       const prior = check(await supabase.from('mqd_orders').select('id,order_number,status,user_id,guest_checkout_token_hash,is_test,design_json').eq('id', payload.submissionToken).maybeSingle());
       if (prior) {
         if (prior.guest_checkout_token_hash !== guestHash || prior.user_id !== (account?.id || null) || prior.is_test !== sandbox) throw new EverydayError('This upload request belongs to another session.', 403);

@@ -38,7 +38,7 @@ details.section[hidden]{display:none!important}.policy-links{font-size:12px;line
 .everyday-designer #views button[aria-pressed=true], .everyday-designer #uploadArtwork { color:#211509 }
 .everyday-designer .canvas-tools .btn { min-height:44px; font-size:14px }
 #designWorkspace, #artworkHeading { scroll-margin-top:12px }
-#artworkStage { scroll-margin-top:32px }
+#artworkStage { scroll-margin-top:64px }
 .edit-tools {
   background:white; border:1px solid #dedede; padding:12px; font-size:14px; text-align:left;
   border-radius:14px; margin:8px auto 0; max-width:480px; box-shadow:0 3px 10px #00000006;
@@ -96,3 +96,9 @@ details.section[hidden]{display:none!important}.policy-links{font-size:12px;line
 @media(min-width:851px) and (max-height:880px) {
   .everyday-designer .everyday-preview { position:static }
 }
+
+#placementPrice { font-weight:700; margin:0 auto 7px; font-size:13px; color:#833800; line-height:1.4 }
+#placementPrice:empty { display:none }
+#printChoices button span { font-size:15px }
+.method-heading span { text-align:right }
+.everyday-designer #views button { overflow-wrap:anywhere }

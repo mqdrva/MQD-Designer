@@ -90,13 +90,14 @@ assert(stored.artwork.right.placement.x < 0, 'Image enlargement preserves its ce
 stored = undefined;
 nodes.get('product').value = 'everyday-hoodie'; nodes.get('product').onchange();
 nodes.get('views').children[0].onclick(); await wait();
-assert(nodes.get('zoneLabel').textContent.includes('12 × 15'), 'Hoodie uses the same body print dimensions as the shirts');
+assert(nodes.get('zoneLabel').textContent.includes('8.5 × 11'), 'Hoodie uses the same body print dimensions as the shirts');
 nodes.get('sizeChoices').children.find(button => button.dataset.value === '4XL').onclick();await wait();
 nodes.get('quantity').value = '1.5'; await nodes.get('saveDraft').onclick(); assert.equal(stored, undefined);
 nodes.get('quantity').value = '3'; await nodes.get('saveDraft').onclick();
 nodes.get('printChoices').children[2].onclick();
 assert.equal(nodes.get('printMethod').value, 'dtg');
 assert.equal(nodes.get('currentMethod').textContent, 'DTG');
+assert(nodes.get('zoneLabel').textContent.includes('12 × 15'));
 await nodes.get('saveDraft').onclick();
 assert.equal(stored.product, 'everyday-hoodie'); assert.equal(stored.quantity, 3);
 assert.equal(stored.size, '4XL');

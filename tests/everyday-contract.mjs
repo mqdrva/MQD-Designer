@@ -34,7 +34,7 @@ const { colorsForProduct, sizesForProduct, PRODUCT_OPTIONS } = await import('../
 const backend = await import('../supabase/functions/_shared/mqd-everyday.js');
 const fs = await import('node:fs');
 assert.equal(fs.readFileSync(new URL('../v20/everyday-catalog.js', import.meta.url), 'utf8'), fs.readFileSync(new URL('../supabase/functions/_shared/mqd-everyday-catalog.js', import.meta.url), 'utf8'));
-const config = backend.everydayPricing(fs.readFileSync(new URL('../config/everyday-pricing.example.json', import.meta.url), 'utf8'));
+const config = backend.everydayRetailPricing(fs.readFileSync(new URL('../config/everyday-pricing.example.json', import.meta.url), 'utf8'));
 const { draftQuote } = await import('../v20/everyday-checkout.js');
 for (const product of Object.keys(PRODUCT_OPTIONS)) {
   assert.equal(colorsForProduct(product).length, 10);
@@ -44,6 +44,23 @@ for (const product of Object.keys(PRODUCT_OPTIONS)) {
     const payload = { range: 'everyday', product: { id: product }, everyday: sheet, orderOptions: [{ size, quantity: 1 }], totalQuantity: 1 };
     assert.equal(backend.everydayQuote(payload, config).unitCents, draftQuote(sample, config).unitCents);
   }
+}
+const {fitChangedZone,zoneFor} = await import('../v20/everyday-contract.js');
+const standard = zoneFor(draft,'front'), dtf = zoneFor({...draft,printMethod:'dtf'},'front');
+assert.deepEqual(standard, {label:'Front', width:8.5,height:11});
+const big = {...draft.artwork.front,placement:{x:0,y:0,width:12,height:15}};
+fitChangedZone(big,dtf,standard);
+const fitted = {...big.placement};
+assert.equal(fitted.width,8.5);
+assert(fitted.y >= 0 && fitted.y + fitted.height <= 11);
+fitChangedZone(big,standard,dtf); fitChangedZone(big,dtf,standard);
+assert.deepEqual(big.placement, fitted, 'Switching methods repeatedly must not shrink the artwork');
+for(const zones of [['left'],['right'],['left','right'],['front','left','right']]) {
+  const sample = {...draft,artwork:Object.fromEntries(zones.map(v=>[v,{...draft.artwork.front,placement:{x:0,y:0,width:2,height:2}}]))};
+  const quote = draftQuote(sample,config);
+  const expected = zones.length===1 ? 1500 : 2000;
+  assert.equal(quote.unitCents,expected);
+  assert.equal(backend.everydayQuote({range:'everyday',product:{id:sample.product},everyday:orderSheet(sample),orderOptions:[{size:'L',quantity:2}],totalQuantity:2},config).unitCents,expected);
 }
 assert(sizesForProduct('everyday-tshirt', 'Black').includes('6XL'));
 assert(!sizesForProduct('everyday-tshirt', 'Gold').includes('6XL'));

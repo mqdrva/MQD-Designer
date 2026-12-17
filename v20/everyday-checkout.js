@@ -1,7 +1,7 @@
 import { printArtwork } from './everyday-layers.js';
 import { everydayClient } from './everyday-account.js';
-import { VIEWS, PRINT_METHODS, orderSheet } from './everyday-contract.js';
-import { PRODUCTS, drawPreview, zoneFor } from './everyday-preview-renderer.js';
+import { VIEWS, PRINT_METHODS, orderSheet } from './everyday-contract.js?v=20261216-placement';
+import { PRODUCTS, drawPreview, zoneFor } from './everyday-preview-renderer.js?v=20261216-placement';
 import { EVERYDAY_RUNTIME } from './everyday-runtime.js';
 
 const SUPABASE_URL = 'https://gsxuhpffgdffsqksrkrf.supabase.co';
@@ -35,15 +35,18 @@ export async function removeEverydayBackground(file, { request = fetch, loadClie
 }
 
 export function draftQuote(draft, pricing) {
-  const locations = VIEWS.filter(v => draft.artwork[v]);
+  const locations = VIEWS.filter(v => draft.artwork[v]?.file || draft.artwork[v]?.texts?.length);
   const baseCents = pricing.baseCents[draft.product];
   const sizeCents = ['2XL', '3XL', '4XL', '5XL', '6XL'].includes(draft.size) ? pricing.sizeSurchargeCents : 0;
   const printMethod = draft.printMethod === undefined ? 'transfer' : draft.printMethod;
   if (!Object.hasOwn(PRINT_METHODS, printMethod)) throw new Error('Choose an approved print method.');
-  const methodCents = pricing.methodCents?.[printMethod] ?? (printMethod === 'transfer' ? 0 : undefined);
+  const fees = pricing.methodCentsByProduct?.[draft.product] ?? pricing.methodCents;
+  const methodCents = fees?.[printMethod] ?? (printMethod === 'transfer' ? 0 : undefined);
   const backCents = pricing.methodBackCents?.[printMethod] ?? (printMethod === 'transfer' ? pricing.printCents.back : undefined);
   if (!Number.isSafeInteger(methodCents) || !Number.isSafeInteger(backCents)) throw new Error('Print method prices are awaiting setup.');
-  const printCents = locations.reduce((total, v) => total + (v === 'back' ? backCents : pricing.printCents[v]), 0) + (locations.some(v => v === 'left' || v === 'right') ? pricing.sleeveCents : 0);
+  const secondSide = locations.includes('front') && locations.includes('back');
+  const sleeves = locations.some(v => v === 'left' || v === 'right');
+  const printCents = (secondSide ? backCents : 0) + (sleeves && locations.length > 1 ? pricing.sleeveCents : 0);
   return { baseCents, sizeCents, printCents, methodCents, printMethod, printMethodLabel: PRINT_METHODS[printMethod], unitCents: baseCents + sizeCents + printCents + methodCents, version: pricing.version, currency: 'usd', locations };
 }
 export function cartDestination(test = false) { return '/?everydayPreview=1&openCart=1' + (test ? '&mqdStripeTest=1' : ''); }
@@ -113,27 +116,50 @@ export function connectEverydayCheckout({ getDraft, saveDraft, status, editingIm
     if (pricing) {
       try {
         const draft = getDraft(), quote = draftQuote(draft, pricing);
-        price.textContent = `${money(quote.unitCents)} each · ${money(quote.unitCents * draft.quantity)} before shipping · ${quote.printMethodLabel}${quote.methodCents ? ` (+${money(quote.methodCents)} per garment)` : ''}${quote.sizeCents ? ` · Includes ${money(quote.sizeCents)} size charge per garment` : ''}`;
         const summary = document.getElementById('everydayPrintSummary');
-        const back = pricing.methodBackCents?.[quote.printMethod] ?? pricing.printCents.back;
-        if (summary) summary.textContent = `Front included · Back +${shortMoney(back)} · Sleeves +${shortMoney(pricing.sleeveCents)} total`;
-        const sleevesOnly = quote.printMethod === 'dtg' && quote.locations.length && !draft.artwork.front && !draft.artwork.back;
-        if (sleevesOnly) price.textContent = 'DTG needs a front or back design. For sleeves only, choose another print option.';
-        button.disabled = adding || editingImage() || !quote.locations.length || Boolean(sleevesOnly);
-      } catch { button.disabled = true; price.textContent = 'Enter a valid quantity to see your total.'; }
+        const preview = document.getElementById('placementPrice');
+        const back = pricing.methodBackCents[quote.printMethod];
+        const methodFees = pricing.methodCentsByProduct?.[draft.product] ?? pricing.methodCents;
+        for (const method of Object.keys(PRINT_METHODS)) {
+          const label = document.getElementById(method + 'Fee');
+          if (label) label.textContent = shortMoney(quote.baseCents + methodFees[method] + quote.sizeCents);
+        }
+        if (summary) summary.textContent = `Second side +${shortMoney(back)} · Added sleeves +${shortMoney(pricing.sleeveCents)} total`;
+        const parts = [quote.printMethodLabel + ' ' + shortMoney(quote.baseCents + quote.methodCents)];
+        const zones = quote.locations;
+        if (zones.includes('front') && zones.includes('back')) parts.push('Second side +' + shortMoney(back));
+        if (zones.length > 1 && (zones.includes('left') || zones.includes('right'))) parts.push('Sleeves +' + shortMoney(pricing.sleeveCents));
+        if (quote.sizeCents) parts.push(draft.size + ' +' + shortMoney(quote.sizeCents));
+        const breakdown = parts.join(' · ');
+        const sleevesOnly = quote.printMethod === 'dtg' && zones.length > 0 && !zones.includes('front') && !zones.includes('back');
+        const warning = 'DTG needs a front or back design. For sleeves only, choose another print option.';
+        price.textContent = sleevesOnly ? warning : `${money(quote.unitCents)} each · ${money(quote.unitCents * draft.quantity)} before shipping · ${breakdown}`;
+        const selected = zones.map(v => zoneFor(draft, v).label).join(' + ');
+        if (preview) preview.textContent = sleevesOnly ? warning : [shortMoney(quote.unitCents) + ' each', selected, ...parts.slice(1)].filter(Boolean).join(' · ');
+        button.disabled = adding || editingImage() || !zones.length || sleevesOnly;
+      } catch {
+        button.disabled = true;
+        price.textContent = 'Enter a valid quantity to see your total.';
+        const preview = document.getElementById('placementPrice');
+        if (preview) preview.textContent = price.textContent;
+      }
     }
   };
   async function loadPricing() {
     try {
       const response = await request(SUBMIT_URL, { headers: { apikey: PUBLISHABLE_KEY } }), result = await response.json();
       if (!response.ok || !result.pricing) throw new Error(result.error || 'Everyday checkout is awaiting setup.');
+      if (!result.pricing.firstPlacementIncluded) throw new Error('Please refresh to load current pricing.');
       pricing = result.pricing;
-      for (const method of Object.keys(PRINT_METHODS)) {
-        const fee = document.getElementById(method + 'Fee'), cents = pricing.methodCents?.[method];
-        if (fee && Number.isSafeInteger(cents)) fee.textContent = cents ? '+' + shortMoney(cents) : 'Included';
-      }
       refresh();
-    } catch { pricing = null; button.disabled = true; price.textContent = 'Everyday checkout is awaiting setup. You can still save a draft on this device.'; }
+    } catch {
+      pricing = null; button.disabled = true;
+      price.textContent = 'Prices could not load. Save a draft and refresh to try again.';
+      for (const id of ['placementPrice','everydayPrintSummary']) {
+        const label = document.getElementById(id);
+        if (label) label.textContent = price.textContent;
+      }
+    }
   }
   button.onclick = async () => {
     if (adding || !pricing || editingImage() || button.disabled) return;

@@ -3,12 +3,12 @@ import { installTryOn } from './try-on-entry.js?v=20261010-live';
 import { PRODUCT_OPTIONS, sizesForProduct } from './everyday-catalog.js';
 import { artworkLayers, artworkBounds, TEXT_FONTS } from './everyday-layers.js';
 import { connectEverydayAccount } from './everyday-account.js';
-import { VIEWS, ZONES, COLORS, colorsForProduct, SIZES, PRINT_METHODS, fitArtwork, constrainPlacement, resizeArtwork, constrainImagePlacement, resizeImageArtwork } from './everyday-contract.js';
-import { PRODUCTS, zoneFor, guideFor, photoKey, bitmap, drawPreview, COLOR_PREVIEW } from './everyday-preview-renderer.js?v=20261216-mobile';
-import { connectEverydayCheckout, removeEverydayBackground } from './everyday-checkout.js?v=20261216-mobile';
+import { VIEWS, ZONES, COLORS, colorsForProduct, SIZES, PRINT_METHODS, fitChangedZone, fitArtwork, constrainPlacement, resizeArtwork, constrainImagePlacement, resizeImageArtwork } from './everyday-contract.js?v=20261216-placement';
+import { PRODUCTS, zoneFor, guideFor, photoKey, bitmap, drawPreview, COLOR_PREVIEW } from './everyday-preview-renderer.js?v=20261216-placement';
+import { connectEverydayCheckout, removeEverydayBackground } from './everyday-checkout.js?v=20261216-placement';
 const $ = id => document.getElementById(id);
 const canvas = $('preview'), ctx = canvas.getContext('2d');
-let draft = { schemaVersion: 1, product: 'everyday-tshirt', color: 'White', size: 'L', quantity: 1, printMethod: 'transfer', artwork: {}, photos: {} };
+let draft = { schemaVersion: 1, placementVersion: 1, product: 'everyday-tshirt', color: 'White', size: 'L', quantity: 1, printMethod: 'transfer', artwork: {}, photos: {} };
 let selectedLayer = 'image';
 let view = 'front', drag = null, revision = 0, busy = true;
 let processing = null, framePending = false;
@@ -91,7 +91,11 @@ function controls() {
   }
   $('addText').disabled = (art?.texts?.length || 0) >= 5;
   review();
-  for (const button of $('views').children) { button.textContent = zoneFor(draft, button.dataset.view).label; button.setAttribute('aria-pressed', String(button.dataset.view === view)); }
+  for (const button of $('views').children) {
+    const side = button.dataset.view;
+    button.textContent = zoneFor(draft, side).label + (artworkLayers(draft.artwork[side]).length ? ' ✓' : '');
+    button.setAttribute('aria-pressed', String(side === view));
+  }
 }
 function review() {
   $('review').replaceChildren(...VIEWS.map(v => { const li = document.createElement('li'), layers = artworkLayers(draft.artwork[v]); li.textContent = `${zoneFor(draft, v).label}: ${layers.length ? layers.map(item => `${item.name} (${item.data.placement.width.toFixed(2)} × ${item.data.placement.height.toFixed(2)} in)`).join(' + ') : 'No print'}`; return li; }));
@@ -237,9 +241,11 @@ for (const button of $('printChoices')?.children || []) button.onclick = () => {
   $('printMethod').onchange();
 };
 if ($('printMethod')) $('printMethod').onchange = () => {
+  const prior = { ...draft };
   draft.printMethod = $('printMethod').value;
-  syncMethod();
-  checkout.refresh();
+  for (const side of ['front', 'back']) fitChangedZone(draft.artwork[side], zoneFor(prior,side), zoneFor(draft,side));
+  drag = null;
+  render();
   try { selection(); status(`${PRINT_METHODS[draft.printMethod]} selected. Review your updated price.`); }
   catch (error) { status(error.message); }
 };
@@ -395,6 +401,11 @@ try {
   if (saved?.schemaVersion === 1 && PRODUCTS[saved.product] && [...COLORS, 'Dark Heather', 'Forest', 'Light Blue', 'Sand'].includes(saved.color) && saved.artwork && saved.photos && SIZES.includes(saved.size) && Number.isInteger(saved.quantity) && saved.quantity > 0 && saved.quantity <= 999) {
     saved.quantity = Math.min(99, saved.quantity);
     saved.printMethod = Object.hasOwn(PRINT_METHODS, saved.printMethod) ? saved.printMethod : 'transfer';
+    if (!saved.placementVersion && saved.printMethod === 'transfer') {
+      const old = { ...saved, printMethod: 'dtf' };
+      for (const side of ['front','back']) fitChangedZone(saved.artwork[side], zoneFor(old, side), zoneFor(saved, side));
+    }
+    saved.placementVersion = 1;
     for (const v of VIEWS) for (const layer of artworkLayers(saved.artwork[v])) layer.data.placement = (layer.kind === 'image' ? constrainImagePlacement : constrainPlacement)(layer.data.placement, zoneFor(saved, v));
     // Preserve early pilot photo uploads under the product-specific key format.
     for (const [key, photo] of Object.entries(saved.photos)) if (key.split(':').length === 2) saved.photos[`${saved.product}:${key}`] = photo;

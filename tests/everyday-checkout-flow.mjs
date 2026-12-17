@@ -17,7 +17,8 @@ const { createCanvas, loadImage, GlobalFonts } = await import(process.env.EVERYD
 // fixture explicitly so a blank raster cannot accidentally pass export QA.
 if(process.env.EVERYDAY_TEST_FONT)assert(GlobalFonts.registerFromPath(process.env.EVERYDAY_TEST_FONT,'Inter'),'Export test font is available');
 const root = new URL('../', import.meta.url), read = path => fs.readFileSync(new URL(path, root), 'utf8');
-const pricing = everyday.everydayPricing(read('config/everyday-pricing.example.json'));
+const rawPricing = read('config/everyday-pricing.example.json');
+const pricing = everyday.everydayRetailPricing(rawPricing);
 globalThis.document = { createElement: () => createCanvas(800, 900) };
 globalThis.createImageBitmap = async blob => loadImage(Buffer.from(await blob.arrayBuffer()));
 globalThis.fetch = async url => ({ ok: true, blob: async () => new Blob([fs.readFileSync(new URL(url.slice(1), root))]) });
@@ -54,7 +55,8 @@ for (const product of Object.keys(everyday.EVERYDAY_CATALOG)) for (const size of
   for (const [printMethod, methodFee, backFee] of [['transfer',0,1000],['dtf',500,500],['dtg',1000,500]]) {
     const sample = { ...draft(product,size), printMethod };
     const extraSize = ['2XL','3XL','4XL','5XL','6XL'].includes(size) ? 500 : 0;
-    const expected = pricing.baseCents[product] + extraSize + methodFee + backFee + 500;
+    const fee = product === 'everyday-tshirt' ? {transfer:0,dtf:1000,dtg:1500}[printMethod] : methodFee;
+    const expected = pricing.baseCents[product] + extraSize + fee + backFee + 500;
     const clientQuote = draftQuote(sample,pricing);
     assert.equal(clientQuote.unitCents,expected);
     assert.equal(clientQuote.unitCents * sample.quantity,expected * 3,'Method fee is per garment, not per order');
@@ -82,12 +84,12 @@ for(const [id,catalog] of Object.entries(everyday.EVERYDAY_CATALOG)) {
     assert.equal(draftQuote(frontOnly,pricing).unitCents*frontOnly.quantity,(pricing.baseCents[id]+500)*3);
     for(const view of everyday.EVERYDAY_VIEWS) {
       const {width,height}=zoneFor(draft(id,size),view);
-      assert.deepEqual({width,height},everyday.everydayZone(id,size,view));
+      assert.deepEqual({width,height},everyday.everydayZone(id,size,view,'transfer'));
     }
   }
 }
 await assert.rejects(()=>buildEverydaySubmission(draft('everyday-polo','5XL'),pricing),/approved Everyday size/);
-for (const [id, cents] of [['everyday-tshirt',4000],['everyday-long-sleeve',5000],['everyday-hoodie',6000],['everyday-polo',5000]]) assert.equal(draftQuote(draft(id), pricing).unitCents,cents);
+for (const [id, cents] of [['everyday-tshirt',3500],['everyday-long-sleeve',5000],['everyday-hoodie',6000],['everyday-polo',5000]]) assert.equal(draftQuote(draft(id), pricing).unitCents,cents);
 const oneSleeve = draft(); delete oneSleeve.artwork.right;
 assert.equal(draftQuote(oneSleeve,pricing).unitCents,draftQuote(draft(),pricing).unitCents,'Sleeve bundle charges once');
 assert.throws(() => everyday.everydayPricing(''), /awaiting setup/);
@@ -109,14 +111,14 @@ class Query {
   }
 }
 const supabase = { auth: { getUser: async () => ({ data: { user: actor }, error: actor ? null : { message: 'expired' } }) }, from: table => new Query(table), rpc: async () => ({ data: true, error: null }), storage: { from: () => ({ upload: async (path,blob) => { if(failedUpload) return { error: {message:'fixture upload failed'} }; blobs.set(path,blob); return { error:null }; }, remove: async paths => { paths.forEach(path => blobs.delete(path)); return { error:null }; } }) } };
-const env = { SUPABASE_URL:'https://fixture.invalid', SUPABASE_SERVICE_ROLE_KEY:'fixture-only', MQD_EVERYDAY_PRICING:JSON.stringify(pricing), MQD_STRIPE_SECRET_KEY:'sk_live_fixture', MQD_STRIPE_TEST_SECRET_KEY:'sk_test_fixture' };
+const env = { SUPABASE_URL:'https://fixture.invalid', SUPABASE_SERVICE_ROLE_KEY:'fixture-only', MQD_EVERYDAY_PRICING:rawPricing, MQD_STRIPE_SECRET_KEY:'sk_live_fixture', MQD_STRIPE_TEST_SECRET_KEY:'sk_test_fixture' };
 const submit = everydayHandler({ createClient: () => supabase, env: name => env[name] });
 async function formFor(current = draft(), mutate, test = false) { const {form,payload} = await buildEverydaySubmission(current,pricing,{makeCanvas,test}); if(mutate) { mutate(payload); form.set('payload',JSON.stringify(payload)); } form.append('guestToken',guestToken); return form; }
 const request = (form, authenticated = false) => new Request('https://fixture.invalid',{method:'POST',headers:authenticated ? {authorization:'Bearer fixture'} : {},body:form});
 const firstForm = await formFor(), replayForm = new FormData(); for(const [key,value] of firstForm)replayForm.append(key,value);
 const response = await submit(request(firstForm)); assert.equal(response.status,200,await response.clone().text());
 const result = await response.json(), saved = db.mqd_orders[0];
-assert.equal(saved.design_json.productionReady,true); assert.equal(saved.product_price,40); assert.deepEqual(saved.background_colors,{}); assert.equal(saved.guest_checkout_token_hash,guestHash);
+assert.equal(saved.design_json.productionReady,true); assert.equal(saved.product_price,35); assert.deepEqual(saved.background_colors,{}); assert.equal(saved.guest_checkout_token_hash,guestHash);
 assert.equal(saved.design_json.everyday.blankStyle,'Gildan 3000');assert.equal(saved.design_json.everyday.size,'4XL');assert.equal(db.mqd_order_items[0].order_options[0].size,'4XL');
 assert.equal(saved.design_json.quote.sizeCents,500);
 assert.equal(db.mqd_order_assets.length,8); assert.equal(blobs.size,8);
@@ -126,7 +128,7 @@ assert.equal(stalePrice.status,409,'A stale price cannot skip the size surcharge
 for(const asset of db.mqd_order_assets.filter(a => a.metadata.kind === 'original-source')) assert.deepEqual(Buffer.from(await blobs.get(asset.storage_path).arrayBuffer()),Buffer.from(await original.arrayBuffer()));
 for(const mutate of [p=>p.everyday.locations.front.width=30,p=>p.everyday.color='Unlisted',p=>{p.everyday.size='7XL';p.orderOptions[0].size='7XL';},p=>p.quote.unitCents=1,p=>p.totalQuantity=1000,p=>p.everyday.locations.left.x=3]) { const before = db.mqd_orders.length; const bad = await submit(request(await formFor(draft(),mutate))); assert.equal(bad.status,mutate.toString().includes('unitCents')?409:400); assert.equal(db.mqd_orders.length,before); }
 const missing = await formFor(); const assets = missing.getAll('asset'),meta = missing.getAll('assetMeta'); missing.delete('asset');missing.delete('assetMeta'); for(let i=1;i<assets.length;i++){missing.append('asset',assets[i]);missing.append('assetMeta',meta[i]);} assert.equal((await submit(request(missing))).status,400);
-const partial = structuredClone(saved); partial.design_json.productionReady=false; assert.throws(()=>everyday.everydayCheckout(partial,db.mqd_order_items[0],JSON.stringify(pricing)),/not ready/);
+const partial = structuredClone(saved); partial.design_json.productionReady=false; assert.throws(()=>everyday.everydayCheckout(partial,db.mqd_order_items[0],rawPricing),/not ready/);
 failedUpload=true; assert.equal((await submit(request(await formFor()))).status,500); assert.equal(db.mqd_orders.at(-1).status,'cancelled'); assert.equal(db.mqd_orders.at(-1).design_json.productionReady,false); failedUpload=false;
 assert.equal((await submit(request(await formFor(),true))).status,401,'Invalid account session cannot fall through to guest');
 actor={id:'account-fixture',email:'fixture@example.invalid',app_metadata:{provider:'google',providers:['google']}};
@@ -136,9 +138,12 @@ const heatherPolo=draft('everyday-polo');heatherPolo.color='Charcoal';assert.equ
 assert.equal((await submit(request(await formFor(draft('everyday-polo'),p=>p.everyday.color='Dark Heather'),true))).status,400);
 const signedOrder=structuredClone(db.mqd_orders.at(-1)), signedItem=structuredClone(db.mqd_order_items.at(-1));
 const legacyOrder=structuredClone(saved);
+legacyOrder.product_price = 40;
+legacyOrder.design_json.quote = everyday.everydayQuote(legacyOrder.design_json, everyday.everydayPricing(rawPricing));
+legacyOrder.design_json.everyday.locations.front.width = 11;
 delete legacyOrder.design_json.everyday.printMethod; delete legacyOrder.design_json.everyday.printMethodLabel;
 delete legacyOrder.design_json.quote.methodCents; delete legacyOrder.design_json.quote.printMethod; delete legacyOrder.design_json.quote.printMethodLabel;
-assert.equal(everyday.everydayCheckout(legacyOrder,db.mqd_order_items[0],JSON.stringify(pricing)).unitCents,4000,'Existing standard transfer carts keep their original amount');
+assert.equal(everyday.everydayCheckout(legacyOrder,{...db.mqd_order_items[0],unit_price:40},rawPricing).unitCents,4000,'Existing standard transfer carts keep their original amount');
 actor={id:'admin-fixture',app_metadata:{role:'admin'}};
 assert.equal((await submit(request(await formFor(draft(),null,true),true))).status,200); assert.equal(db.mqd_orders.at(-1).is_test,true); assert.equal(db.mqd_orders.at(-1).user_id,null);
 let captured;
@@ -170,7 +175,7 @@ for (const [printMethod, expected] of [['dtf',4000],['dtg',4500]]) {
   const response=await submit(request(await formFor(sample),true)); assert.equal(response.status,200,await response.clone().text());
   const order=structuredClone(db.mqd_orders.at(-1)), item=structuredClone(db.mqd_order_items.at(-1));
   assert.equal(order.design_json.everyday.printMethod,printMethod);
-  assert.equal(order.design_json.quote.methodCents,printMethod==='dtf'?500:1000);
+  assert.equal(order.design_json.quote.methodCents,printMethod==='dtf'?1000:1500);
   for (const slug of ['create-mqd-checkout','create-mqd-guest-checkout','create-mqd-test-checkout']) {
     const checkoutOrder=slug==='create-mqd-checkout'?order:{...order,user_id:null};
     const check=await checkout(slug,checkoutOrder,item); assert.equal(check.response.status,200,await check.response.clone().text());
@@ -183,6 +188,29 @@ for (const [printMethod, expected] of [['dtf',4000],['dtg',4500]]) {
   const bad=await submit(request(await formFor(sample,p=>p.quote.unitCents-=500),true)); assert.equal(bad.status,409,'A method fee cannot be removed by client pricing');
 }
 assert.equal((await submit(request(await formFor(draft(),p=>p.everyday.printMethod='unsupported'),true))).status,400);
+// The first front or back placement is included, independent of upload order.
+for (const [printMethod, one, both] of [['transfer',1500,2500],['dtf',2500,3000],['dtg',3000,3500]]) {
+  for (const [zones, cents] of [[['front'],one],[['back'],one],[['front','back'],both],[['back','left','right'],one+500]]) {
+    const sample = { ...draft('everyday-tshirt','L'), color:'Black', printMethod, quantity:1 };
+    for (const side of Object.keys(sample.artwork)) if (!zones.includes(side)) delete sample.artwork[side];
+    assert.equal(draftQuote(sample,pricing).unitCents, cents);
+    const response = await submit(request(await formFor(sample),true));
+    assert.equal(response.status,200,await response.clone().text());
+    const order = structuredClone(db.mqd_orders.at(-1)), item=structuredClone(db.mqd_order_items.at(-1));
+    assert.equal(order.product_price * 100, cents);
+    assert.equal(order.design_json.everyday.locations[zones[0]].bounds.width,printMethod==='transfer'?8.5:12);
+    for (const slug of ['create-mqd-checkout','create-mqd-guest-checkout','create-mqd-test-checkout']) {
+      const user = slug === 'create-mqd-checkout' ? order : {...order,user_id:null};
+      const check = await checkout(slug,user,item);
+      assert.equal(check.response.status,200,await check.response.clone().text());
+      assert.equal(check.captured.params.line_items[0].price_data.unit_amount,cents);
+    }
+  }
+}
+for (const [key,value] of [['width',8.51],['height',11.01]]) {
+  const oversized = await formFor(draft(), p=>{const front=p.everyday.locations.front;front.x=front.y=0;front[key]=value;});
+  assert.equal((await submit(request(oversized,true))).status,400);
+}
 actor={id:'admin-fixture',app_metadata:{role:'admin'}};
 let cartValue=JSON.stringify([{productId:'tshirt',orderNumber:'MQD-PREMIUM01',price:50,totalQuantity:2}]);
 const migrationSource=read('v20/customer.js').match(/function migratePriceVersion\(\)\{[\s\S]*?\n\}/)[0];
@@ -196,7 +224,7 @@ for(const initialEpoch of [null,'old-premium-version']) {
   assert.equal(memory.get('mqd-price-version'),'current-premium-version');
 }
 const storage={getItem:()=>cartValue,setItem:(_key,value)=>cartValue=value,removeItem(){}};
-appendEverydayCart(storage,draft(),result);assert.equal(JSON.parse(cartValue).length,2);assert.equal(JSON.parse(cartValue)[1].price,40);assert.equal(JSON.parse(cartValue)[1].pendingSync,false);
+appendEverydayCart(storage,draft(),result);assert.equal(JSON.parse(cartValue).length,2);assert.equal(JSON.parse(cartValue)[1].price,35);assert.equal(JSON.parse(cartValue)[1].pendingSync,false);
 appendEverydayCart(storage,draft(),result);assert.equal(JSON.parse(cartValue).length,2,'Retry never duplicates a confirmed cart entry');
 assert.equal(cartDestination(true),'/?everydayPreview=1&openCart=1&mqdStripeTest=1');
 const detail={order:{...saved,stripe_payment_status:'paid',is_test:true},items:[db.mqd_order_items[0]],assets:db.mqd_order_assets.filter(a=>a.order_id===saved.id).map(a=>({...a,download_url:a.storage_path}))};
@@ -211,8 +239,8 @@ const uiStore=new Map([['mqd-cart','[]'],['mqd-guest-order-token',guestToken]]),
 const uiStorage={getItem:key=>uiStore.get(key)||null,setItem:(key,value)=>uiStore.set(key,value),removeItem:key=>uiStore.delete(key)};
 let redirected, savedDraft=false, uploads=0;
 connectEverydayCheckout({getDraft:()=>draft(),saveDraft:async()=>{savedDraft=true;},status:text=>messages.push(text)},{storage:uiStorage,loadClient:async()=>({auth:{getSession:async()=>({data:{session:null}})}}),navigate:url=>redirected=url,fetch:async(_url,options)=>{if(options.method==='POST'){uploads++;return submit(new Request('https://fixture.invalid',{...options}));}return submit(new Request('https://fixture.invalid'));}});
-await new Promise(resolve=>setTimeout(resolve,10));assert.equal(nodes.get('addEverydayToCart').disabled,false);assert.match(nodes.get('everydayPrice').textContent,/\$40.00 each/);
-await nodes.get('addEverydayToCart').onclick();assert.equal(uploads,1);assert.equal(savedDraft,true);assert.equal(JSON.parse(uiStore.get('mqd-cart'))[0].price,40);assert.equal(redirected,cartDestination());assert.equal(nodes.get('upload').disabled,true,'Restore previously disabled controls');
+await new Promise(resolve=>setTimeout(resolve,10));assert.equal(nodes.get('addEverydayToCart').disabled,false);assert.match(nodes.get('everydayPrice').textContent,/\$35.00 each/);
+await nodes.get('addEverydayToCart').onclick();assert.equal(uploads,1);assert.equal(savedDraft,true);assert.equal(JSON.parse(uiStore.get('mqd-cart'))[0].price,35);assert.equal(redirected,cartDestination());assert.equal(nodes.get('upload').disabled,true,'Restore previously disabled controls');
 // A signed-out sandbox click must explain why the cart remains empty beside the
 // button, save the draft, and offer sign-in without uploading an unpaid order.
 for (const id of ['everydayCheckoutMessage','everydayTestSignIn','everydayHeaderCart']) nodes.set(id,{id,dataset:{},hidden:true,href:'/?everydayPreview=1&mqdStripeTest=1&testSignIn=1',scrollIntoView(){}});
@@ -236,8 +264,8 @@ const context=vm.createContext({...transfers,...shipping,crypto,Request,Response
 vm.runInContext(stripTypeScriptTypes(read('supabase/functions/stripe-mqd-webhook/index.ts').replace(/^import .*\n/gm,'')),context);
 async function paymentEvent(paymentStatus,amount){const time=Math.floor(Date.now()/1000),body=JSON.stringify({id:'evt_fixture',livemode:true,type:'checkout.session.completed',created:time,data:{object:{id:'cs_live_fixture',payment_status:paymentStatus,currency:'usd',metadata:{order_numbers:db.mqd_orders.map(o=>o.order_number).join(',')},amount_subtotal:amount,amount_total:amount+shipping.shippingCentsForQuantity(5),total_details:{amount_shipping:shipping.shippingCentsForQuantity(5)}}}});const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);const signature=Buffer.from(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(`${time}.${body}`))).toString('hex');return webhook(new Request('https://fixture.invalid',{method:'POST',headers:{'stripe-signature':`t=${time},v1=${signature}`},body}));}
 assert.equal((await paymentEvent('paid',1)).status,409);assert(db.mqd_orders.every(o=>o.status==='submitted'));
-assert.equal((await paymentEvent('unpaid',20000)).status,200);assert(db.mqd_orders.every(o=>o.status==='submitted'));
-assert.equal((await paymentEvent('paid',20000)).status,200);assert(db.mqd_orders.every(o=>o.status==='paid'));assert.equal(db.mqd_orders[0].amount_paid,120);assert.equal(ownerMessages.length,2,'Each paid order queues its owner notification through the fixture provider');
+assert.equal((await paymentEvent('unpaid',18500)).status,200);assert(db.mqd_orders.every(o=>o.status==='submitted'));
+assert.equal((await paymentEvent('paid',18500)).status,200);assert(db.mqd_orders.every(o=>o.status==='paid'));assert.equal(db.mqd_orders[0].amount_paid,105);assert.equal(ownerMessages.length,2,'Each paid order queues its owner notification through the fixture provider');
 // Verify both added sizes on every Everyday garment through actual canvas
 // exports, validated submissions, saved items, checkout and production ZIPs.
 if(process.env.EVERYDAY_EXTENDED_ZIPS)fs.mkdirSync(process.env.EVERYDAY_EXTENDED_ZIPS,{recursive:true});
@@ -284,4 +312,4 @@ assert.equal(rgba[3],0,'Production text PNG has a transparent background'); asse
 assert.equal((await submit(request(textForm,true))).status,200);
 for(const mutate of [p=>p.everyday.locations.front.texts[0].placement.x=99,p=>p.everyday.locations.front.texts[0].font='unsupported',p=>p.everyday.locations.front.texts[0].text='',p=>p.everyday.locations.front.printRasterDpi=72]) assert.equal((await submit(request(await formFor(onlyText,mutate),true))).status,400);
 const missingUpload=await formFor(layered);const all=missingUpload.getAll('asset'),metas=missingUpload.getAll('assetMeta');missingUpload.delete('asset');missingUpload.delete('assetMeta');for(let i=0;i<all.length;i++)if(JSON.parse(metas[i]).kind!=='upload-source'){missingUpload.append('asset',all[i]);missingUpload.append('assetMeta',metas[i]);}assert.equal((await submit(request(missingUpload,true))).status,400);
-console.log('PASS: layered text and image prints at 300 pixels per inch, transparent production PNGs, preserved uploads, text-only account orders, unchanged pricing, idempotency, validation and all existing checkout paths.');
+console.log('PASS: layered text and image prints at 300 pixels per inch, transparent production PNGs, preserved uploads, text-only account orders, placement pricing, legacy carts, idempotency, validation and all existing checkout paths.');
