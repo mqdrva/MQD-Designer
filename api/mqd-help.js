@@ -1,4 +1,5 @@
-import { TRANSFER_KNOWLEDGE, transferHelpAnswer } from '../v20/help-transfer-answers.js';
+import { EVERYDAY_KNOWLEDGE, productHelpAnswer } from '../v20/help-everyday-answers.js';
+import { TRANSFER_KNOWLEDGE } from '../v20/help-transfer-answers.js';
 
 const KNOWLEDGE = `
 You are MQD Help, the website support assistant for Morales Quality Designs (MQD) at mymerchnow.app.
@@ -11,7 +12,10 @@ SCOPE
 - If a question requires a specific order lookup, tell the customer to email mqdrva@gmail.com and include their MQD order reference.
 - Never ask for card numbers, passwords, sign-in codes, API keys, or other secrets.
 
-DESIGNER HELP
+EVERYDAY COTTON
+${EVERYDAY_KNOWLEDGE}
+
+PREMIUM DESIGNER HELP
 - Select a garment from the product selector.
 - Select the print zone you want to edit: Front, Back, sleeves, Collar/Hood/Mask/etc. depending on the garment.
 - Add a customer image with Add Image. On mobile, use the Add / Edit workspace, upload the picture, then use the selected image's "Use this picture on more zones" controls to add it to a specific zone or all available zones.
@@ -58,8 +62,8 @@ CONTACT
 `;
 
 function fallbackAnswer(message, context, history) {
-  const transfer = transferHelpAnswer(message, context, history);
-  if (transfer) return transfer;
+  const productAnswer = productHelpAnswer(message, context, history);
+  if (productAnswer) return productAnswer;
   const q = String(message || '').toLowerCase();
   if (/shipping|deliver|turnaround|how long|arrive/.test(q)) return 'Once paid, MQD turnaround is usually 2–3 weeks. During higher order volume, please allow up to one additional week. Standard U.S. shipping is $10 for 1–9 items, $15 for 10–19, and $20 for 20+ items.';
   if (/upload|add (an )?image|picture|photo|logo/.test(q)) return 'Select the print zone you want, then choose **Add Image** and upload your picture. On mobile, open **Add / Edit**; after the image is added, use **Use this picture on more zones** to copy it to one specific zone or all available zones.';
@@ -93,8 +97,8 @@ export default async function handler(req, res) {
     context = body.context && typeof body.context === 'object' ? body.context : {};
     if (!message) return res.status(400).json({ error: 'Please enter a question.' });
 
-    const transfer = transferHelpAnswer(message, context, history);
-    if (transfer) return res.status(200).json({ answer: transfer });
+    const productAnswer = productHelpAnswer(message, context, history);
+    if (productAnswer) return res.status(200).json({ answer: productAnswer });
 
     const gatewayToken = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || '';
     const openaiKey = process.env.OPENAI_API_KEY || '';

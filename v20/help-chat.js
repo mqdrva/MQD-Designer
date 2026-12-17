@@ -1,4 +1,5 @@
-import {BUY_TRANSFERS_URL,FULL_GRAPHIC_URL,MEASUREMENT_QUESTION,transferHelpAnswer} from './help-transfer-answers.js?v=20261204';
+import {BUY_TRANSFERS_URL,FULL_GRAPHIC_URL,MEASUREMENT_QUESTION} from './help-transfer-answers.js';
+import {productHelpAnswer} from './help-everyday-answers.js?v=20261216';
 import {validateDesignRequest} from './design-request-contract.js';
 const CHAT_STORAGE_KEY='mqd-help-chat-v1';
 const state={open:false,busy:false,messages:[]};
@@ -28,6 +29,7 @@ function currentContext(){
   return{
     page:location.pathname,
     product:document.querySelector('[data-transfer-product][aria-pressed="true"]')?.dataset.transferProduct
+      ||document.querySelector('.everyday-designer #product option:checked')?.textContent
       ||document.querySelector('#productSelect option:checked')?.textContent||'',
     zone:document.querySelector('#zoneName')?.textContent||'',
     mobile:matchMedia('(max-width:850px)').matches
@@ -62,6 +64,9 @@ function renderMessages(){
     }
   }
   list.scrollTop=list.scrollHeight;
+  // Keep the beginning of a long answer in view on smaller phones.
+  const last=list.lastElementChild;
+  if(last && last.offsetHeight>list.clientHeight-28)list.scrollTop-=last.offsetHeight-list.clientHeight+28;
 }
 async function sendMessage(text){
   const message=String(text||'').trim();if(!message||state.busy)return;
@@ -78,10 +83,10 @@ async function sendMessage(text){
     if(!r.ok)throw new Error('Help is unavailable.');
     const data=await r.json();
     typing.remove();
-    addMessage('assistant',data.answer||transferHelpAnswer(message,context,history)||'I could not answer that right now. Please email mqdrva@gmail.com for help.');
+    addMessage('assistant',data.answer||productHelpAnswer(message,context,history)||'I could not answer that right now. Please email mqdrva@gmail.com for help.');
   }catch(error){
     typing.remove();
-    addMessage('assistant',transferHelpAnswer(message,context,history)||'I could not connect right now. Please try again, or email mqdrva@gmail.com for help.');
+    addMessage('assistant',productHelpAnswer(message,context,history)||'I could not connect right now. Please try again, or email mqdrva@gmail.com for help.');
   }finally{
     state.busy=false;
     if(send)send.disabled=false;
@@ -98,9 +103,10 @@ function buildChat(){
   ]);
   const messages=el('div',{id:'mqdHelpMessages',class:'mqd-help-messages'});
   const chips=el('div',{class:'mqd-help-chips'});
-  const questions=location.pathname==='/transfers.html'
-    ? [MEASUREMENT_QUESTION,'What transfers can I order?','How long is shipping?']
-    : ['How do I add my logo?',MEASUREMENT_QUESTION,'How long is shipping?'];
+  const questions={
+    '/everyday.html':['Print prices','Print sizes','Placement charges'],
+    '/transfers.html':[MEASUREMENT_QUESTION,'What transfers can I order?','How long is shipping?']
+  }[location.pathname]||['How do I add my logo?',MEASUREMENT_QUESTION,'How long is shipping?'];
   for(const q of questions){
     chips.append(el('button',{type:'button',text:q,onClick:()=>sendMessage(q)}));
   }
