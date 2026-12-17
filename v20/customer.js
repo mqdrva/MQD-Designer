@@ -15,7 +15,7 @@ const SUPABASE_PUBLISHABLE_KEY='sb_publishable_T8BLz1mvCQGfs1-8Fa574A_imKn7qx4';
 const SUBMIT_URL=SUPABASE_URL+'/functions/v1/submit-mqd-design';
 const LIBRARY_URL=SUPABASE_URL+'/functions/v1/mqd-artwork-library';
 function currentDesignRecoveryId(){return pendingDesignSaveId||authSaveResumeId(window.location,sessionStorage);}
-function authRedirectUrl(){if(currentDesignRecoveryId())return authSaveRedirectUrl(window.location,currentDesignRecoveryId());const url=new URL(authSaveRedirectUrl(window.location,null));for(const key of ['template','templateVersion']){const value=new URLSearchParams(location.search).get(key);if(value)url.searchParams.set(key,value);}return url.href;}
+function authRedirectUrl(){if(currentDesignRecoveryId())return authSaveRedirectUrl(window.location,currentDesignRecoveryId());const url=new URL(authSaveRedirectUrl(window.location,null));for(const key of ['template','templateVersion','product']){const value=new URLSearchParams(location.search).get(key);if(value)url.searchParams.set(key,value);}return url.href;}
 const supabase=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 let currentSession=null;
 let activeCloudDesign=null;

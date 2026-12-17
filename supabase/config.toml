@@ -7,6 +7,9 @@ verify_jwt = false
 [functions.mqd-order-status]
 verify_jwt = false
 
+[functions.mqd-hat-quotes]
+verify_jwt = false
+
 [functions.stripe-mqd-webhook]
 verify_jwt = false
 

@@ -1,0 +1,18 @@
+{
+  "schema": 2,
+  "narrowInches": 0.18,
+  "minFeatureInches": 0.035,
+  "density": {
+    "flat": {"narrow": [1100, 1550], "fill": [1050, 1450], "underlay": [180, 300]},
+    "puff": {"narrow": [1450, 2050], "fill": [1250, 1775], "underlay": [120, 260]}
+  },
+  "prices": [
+    {"min": 1, "baseCents": 3000, "included": 0, "extraCents": 175},
+    {"min": 12, "baseCents": 2500, "included": 0, "extraCents": 175},
+    {"min": 24, "baseCents": 2500, "included": 0, "extraCents": 175}
+  ],
+  "richardsonCents": 500,
+  "puffCents": 500,
+  "digitizingCents": 3000,
+  "printCents": {"dtf": 2500, "flatPatch": 3000, "raisedPatch": 4000}
+}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>Your approved hat quote | MyMerchNow</title>
+  <link rel="stylesheet" href="/hats/visual.css">
+  <script type="module" src="/hats/pay.js"></script>
+</head>
+<body>
+  <header><img src="/assets/brand-logo.png" alt="MyMerchNow" width="62" height="50"></header>
+  <main class="hat-quote-page">
+    <h1>Your hat quote</h1>
+    <div class="hat-card">
+      <p id="payment-status" role="status">Loading your quote…</p>
+      <section id="approved-quote" hidden>
+        <h2 id="payment-reference"></h2>
+        <p id="payment-summary"></p>
+        <p id="payment-notes" hidden></p>
+        <img id="payment-proof" class="hat-proof" alt="Approved hat artwork preview" hidden>
+        <p><strong id="payment-total"></strong> approved total</p>
+        <button id="pay-button" class="hat-primary" type="button">Continue to secure Stripe payment</button>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

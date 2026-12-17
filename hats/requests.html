@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>Hat requests | MyMerchNow owner</title>
+  <link rel="stylesheet" href="/hats/visual.css">
+  <script type="module" src="/hats/requests.js"></script>
+</head>
+<body>
+  <header><img src="/assets/brand-logo.png" alt="MyMerchNow" width="62" height="50"></header>
+  <main class="hat-quote-page">
+    <h1>Hat requests</h1>
+    <div class="hat-card">
+      <p id="owner-status" role="status"></p>
+      <a id="hat-owner-sign-in" href="/owner-orders.html" target="_blank" rel="noopener">Sign in to MyMerchNow Owner Orders</a>
+      <button type="button" id="reload-requests">Load requests</button>
+      <ul id="request-list" class="hat-request-list"></ul>
+    </div>
+    <section id="request-detail" class="hat-card" hidden>
+      <h2 id="detail-title"></h2>
+      <p id="detail-customer"></p>
+      <p id="detail-request"></p>
+      <p id="detail-notes"></p>
+      <p id="detail-status"></p>
+      <img id="submitted-proof" class="hat-proof" alt="Hat preview submitted by the customer" hidden>
+      <p id="detail-estimate" hidden></p>
+      <p id="detail-shipping" hidden></p>
+      <div class="buttons">
+        <a id="download-logo">Download original artwork</a>
+        <a id="download-machine" hidden>Download digitized file</a>
+        <a id="current-proof" target="_blank" rel="noopener" hidden>View approved proof</a>
+      </div>
+      <form id="approve-quote" class="hat-form" hidden>
+        <label>Order summary <input name="summary" required maxlength="320"></label>
+        <label>Final total in USD <input name="total" required inputmode="decimal" pattern="[0-9]{1,5}(\.[0-9]{1,2})?" maxlength="8"></label>
+        <div id="subtotal-helper" hidden>
+          <p class="hint" id="subtotal-note"></p>
+          <button id="apply-subtotal" type="button"></button>
+        </div>
+        <p class="hint">Include shipping and any applicable tax in this total.</p>
+        <label>Updated artwork or proof <input name="proof" type="file" accept="image/png,image/jpeg,image/webp"></label>
+        <label>Note to customer <textarea name="notes" rows="2" maxlength="1200"></textarea></label>
+        <button type="submit" class="hat-primary">Approve &amp; send payment link</button>
+        <p id="approval-status" role="status"></p>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

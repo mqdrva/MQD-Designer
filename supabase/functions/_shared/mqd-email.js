@@ -9,7 +9,7 @@ async function vaultSecret(supabase,name){
   }catch{return'';}
 }
 
-async function emailConfig(supabase){
+export async function emailConfig(supabase){
   const apiKey=(Deno.env.get('MQD_RESEND_API_KEY')||await vaultSecret(supabase,'mqd_resend_api_key')).trim();
   const from=(Deno.env.get('MQD_EMAIL_FROM')||await vaultSecret(supabase,'mqd_email_from')||DEFAULT_FROM).trim();
   return{apiKey,from};

@@ -1,4 +1,5 @@
 import * as transfers from '../supabase/functions/_shared/mqd-transfers.js';
+import {isOrderAccount} from '../supabase/functions/_shared/mqd-customer-identity.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
@@ -49,7 +50,7 @@ async function checkout(slug,now,{badOwner=false,badSize=false}={}){
  }
  const env={SUPABASE_URL:'https://qa.invalid',SUPABASE_SERVICE_ROLE_KEY:'test-fixture-only',MQD_STRIPE_SECRET_KEY:'sk_live_fixture',MQD_STRIPE_TEST_SECRET_KEY:'sk_test_fixture'};
  const context=vm.createContext({...transfers,
-  ...pricing,...everyday,shippingCentsForQuantity,Stripe,crypto,Request,Response,URL,TextEncoder,console,
+  ...pricing,...everyday,isOrderAccount,shippingCentsForQuantity,Stripe,crypto,Request,Response,URL,TextEncoder,console,
   Date:class extends Date{static now(){return now;}},
   createClient:()=>({auth:{getUser:async()=>({data:{user:{id:'qa-user',email:'qa@example.invalid',app_metadata:{role:'admin'}}},error:null})},from:table=>new Query(table),rpc:async()=>({data:test?'sk_test_fixture':'sk_live_fixture',error:null})}),
   Deno:{env:{get:name=>env[name]},serve:fn=>{handler=fn;}}

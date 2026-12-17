@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="canonical" href="https://mymerchnow.app/hats">
+  <meta name="description" content="Design a Standard or Richardson 112 hat with DTF, embroidery, a custom patch, or full sublimation.">
+  <title>Custom Hats | MyMerchNow</title>
+  <link rel="stylesheet" href="/hats/visual.css?v=hat-launch1">
+  <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.180.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.180.0/examples/jsm/"}}</script>
+  <script type="module" src="/hats/request.js?v=hat-launch1"></script>
+</head>
+<body>
+  <header><img src="/assets/brand-logo.png" alt="MyMerchNow" width="62" height="50"></header>
+  <main class="hat-designer">
+    <h1>Put your logo on a hat</h1>
+    <p class="intro">Upload your logo and preview it as embroidery, a DTF transfer, or a printed patch.</p>
+    <div class="design">
+      <section class="viewer" aria-label="Hat preview">
+        <div class="stage" id="stage">
+          <canvas id="mockup" width="720" height="480" role="img" aria-label="Front hat mockup"></canvas>
+        </div>
+        <div class="view-bar">
+          <p class="hint" id="view-status" role="status">Front preview</p>
+          <div class="view-actions">
+            <button type="button" id="load-3d">View in 3D</button>
+            <button type="button" id="stitch-detail" aria-pressed="false">Stitch close-up</button>
+            <div class="buttons" id="angles" role="group" aria-label="Hat angle" hidden>
+              <button type="button" data-angle="-42" aria-pressed="false">Left</button>
+              <button type="button" data-angle="0" aria-pressed="true">Front</button>
+              <button type="button" data-angle="42" aria-pressed="false">Right</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="controls" aria-label="Customize your hat">
+        <div class="control">
+          <h2>Artwork</h2>
+          <label class="upload">Upload your logo<input id="upload" type="file" accept="image/png,image/jpeg,image/webp"></label>
+          <button class="sample" id="sample" type="button">Use sample logo</button>
+          <p class="hint" id="art-status" role="status">Sample logo · PNG, JPG, or WebP up to 8 MB</p>
+        </div>
+        <div class="control">
+          <h2>Hat style</h2>
+          <div class="buttons" id="hat-styles" role="group" aria-label="Hat style">
+            <button type="button" data-value="standard" aria-pressed="true">Standard hat</button>
+            <button type="button" data-value="richardson" aria-pressed="false">Richardson 112<span id="richardson-upgrade"></span></button>
+          </div>
+        </div>
+        <div class="control">
+          <h2>Hat color</h2>
+          <div id="standard-colors">
+            <div class="swatches" id="colors" role="group" aria-label="Standard hat color">
+              <button type="button" data-color="#202126" style="--swatch:#202126" aria-label="Black" aria-pressed="true"></button>
+              <button type="button" data-color="#f5f5f5" style="--swatch:#f5f5f5" aria-label="White" aria-pressed="false"></button>
+              <button type="button" data-color="#1d3255" style="--swatch:#1d3255" aria-label="Navy" aria-pressed="false"></button>
+              <button type="button" data-color="#47494e" style="--swatch:#47494e" aria-label="Charcoal" aria-pressed="false"></button>
+              <button type="button" data-color="#2350a4" style="--swatch:#2350a4" aria-label="Royal Blue" aria-pressed="false"></button>
+              <button type="button" data-color="#ba2032" style="--swatch:#ba2032" aria-label="Red" aria-pressed="false"></button>
+              <button type="button" data-color="#334d39" style="--swatch:#334d39" aria-label="Forest green" aria-pressed="false"></button>
+              <button type="button" data-color="#9f947f" style="--swatch:#9f947f" aria-label="Khaki" aria-pressed="false"></button>
+            </div>
+            <p class="color-label" id="color-name">Black</p>
+          </div>
+          <div id="richardson-colors" hidden>
+            <div class="catalog-colors" id="richardson-options" role="group" aria-label="Richardson 112 color"></div>
+          </div>
+          <p class="hint">Colors are for preview. Availability is confirmed before ordering.</p>
+        </div>
+        <div class="control">
+          <h2>Finish</h2>
+          <div class="buttons" id="finishes" role="group" aria-label="Finish">
+            <button type="button" data-mode="dtf" aria-pressed="false">DTF transfer</button>
+            <button type="button" data-mode="flat" aria-pressed="true">Flat embroidery</button>
+            <button type="button" data-mode="puff" aria-pressed="false">3D puff</button>
+            <button type="button" data-mode="patch" aria-pressed="false">Hat patch</button>
+            <a id="hat-sublimation" class="hat-finish-link" href="/index.html?product=hat">Full Sublimation</a>
+          </div>
+        </div>
+        <div class="control patch-options" id="patch-options" hidden>
+          <div>
+            <h2>Patch shape</h2>
+            <div class="buttons" id="patch-shapes" role="group" aria-label="Patch shape">
+              <button type="button" data-value="logo" aria-pressed="true">Logo shape</button>
+              <button type="button" data-value="rectangle" aria-pressed="false">Rectangle</button>
+            </div>
+          </div>
+          <div>
+            <h2>Patch print</h2>
+            <div class="buttons" id="patch-prints" role="group" aria-label="Patch print">
+              <button type="button" data-value="flat" aria-pressed="true">Flat print</button>
+              <button type="button" data-value="raised" aria-pressed="false">Raised / Texture</button>
+            </div>
+          </div>
+          <div>
+            <h2>Patch background</h2>
+            <div class="buttons" id="patch-backgrounds" role="group" aria-label="Patch background">
+              <button type="button" data-value="black" aria-pressed="true">Black</button>
+              <button type="button" data-value="white" aria-pressed="false">White</button>
+            </div>
+          </div>
+        </div>
+        <div class="control">
+          <label class="size" for="size"><span id="size-label">Logo size</span> <output id="size-value" for="size">100%</output></label>
+          <input id="size" type="range" min="10" max="100" value="100" aria-describedby="logo-box-help">
+          <div class="size-tools">
+            <p class="hint" id="logo-box-help">Logo box is 4″ wide × 2¼″ high.</p>
+            <button type="button" id="size-guide" aria-pressed="true">Size guide</button>
+          </div>
+        </div>
+        <section class="pricing" aria-labelledby="price-heading">
+          <div class="pricing-header">
+            <h2 id="price-heading">Your estimate</h2>
+            <label class="quantity" for="quantity">Quantity <input id="quantity" type="number" inputmode="numeric" min="1" max="9999" step="1" value="1"></label>
+          </div>
+          <p class="hint" id="quantity-discount" hidden></p>
+          <div class="machine-file" id="machine-file">
+            <button type="button" id="machine-toggle" aria-controls="machine-options" aria-expanded="false">I have a digitized file</button>
+            <div id="machine-options" hidden>
+              <label class="upload machine-upload">Choose digitized file<input id="machine-input" type="file" accept=".dst,.pes,.exp,.jef,.vp3,.emb"></label>
+              <button type="button" id="use-file-size" hidden>Use file size</button>
+              <button type="button" id="machine-remove" hidden>Remove file</button>
+              <p class="hint" id="machine-status" role="status">Choose the digitized file for this logo, size, and finish. DST, PES, EXP, JEF, VP3, or EMB up to 6 MB.</p>
+            </div>
+          </div>
+          <dl class="quote" aria-live="polite" aria-atomic="true">
+            <div><dt>Per hat</dt><dd id="unit-price">Loading…</dd></div>
+            <div class="digitizing"><dt>Digitizing <small id="digitizing-label">One-time artwork setup</small></dt><dd id="digitizing-price">—</dd></div>
+            <div class="quote-total"><dt>Estimated total</dt><dd id="quote-total">Loading…</dd></div>
+          </dl>
+          <p class="hint" id="quote-note">Final price confirmed after artwork review. Tax and shipping are separate.</p>
+        </section>
+        <section class="request-panel" aria-labelledby="request-heading">
+          <h2 id="request-heading" tabindex="-1">Request a final quote</h2>
+          <p class="hint">Send your logo and hat choices for review. We’ll email your final quote and a secure payment link.</p>
+          <form id="hat-request" class="hat-form">
+            <label>Name <input name="name" autocomplete="name" required maxlength="90"></label>
+            <label>Email <input name="email" type="email" autocomplete="email" required maxlength="200"></label>
+            <label>Shipping ZIP code <input name="postalCode" autocomplete="postal-code" required inputmode="numeric" pattern="[0-9]{5}(-[0-9]{4})?" maxlength="10"></label>
+            <label>Design notes <textarea name="notes" rows="2" maxlength="1200"></textarea></label>
+            <label class="hat-trap" aria-hidden="true">Website <input name="website" autocomplete="off" tabindex="-1"></label>
+            <button type="submit" class="hat-primary">Send for review</button>
+          </form>
+          <p class="hint" id="request-status" role="status"></p>
+        </section>
+      </section>
+    </div>
+</main>
+  <aside class="mobile-quote-bar" aria-label="Quick quote">
+    <div>
+      <span id="mobile-quote-label">Sample estimate</span>
+      <strong id="mobile-quote-total">Loading…</strong>
+    </div>
+    <button type="button" class="hat-primary" id="mobile-request-quote">Upload logo</button>
+  </aside>
+</body>
+</html>
+<script async data-explicit-opt-in="true" data-deployment-id="dpl_B58rxE8X7hdUwdjmLRxJCtYGKkor" src="https://vercel.live/_next-live/feedback/feedback.js"></script><script async data-explicit-opt-in="true" data-deployment-id="dpl_45H59AcdRfVFaB3m1QExH5zaDQaD" src="https://vercel.live/_next-live/feedback/feedback.js"></script><script async data-explicit-opt-in="true" data-deployment-id="dpl_Fiq6WbKkPyvy7GAzGmLajHeBELUV" src="https://vercel.live/_next-live/feedback/feedback.js"></script>
