@@ -47,7 +47,7 @@ export function drawFlatGarment(canvas,id,side,zoneCanvas){
   const stroke=path=>{c.save();c.beginPath();path(c);c.strokeStyle='#00000035';c.lineWidth=1.5;c.stroke();c.restore();};
   const panel=(path,zone,box,angle=0)=>{
     c.save();c.beginPath();path(c);c.clip();c.translate(box[0],box[1]);c.rotate(angle);
-    c.drawImage(zoneCanvas(zone),0,0,box[2],box[3]);c.restore();stroke(path);
+    c.drawImage(zoneCanvas(zone,box[2]/box[3]),0,0,box[2],box[3]);c.restore();stroke(path);
   };
   const sleeve=(points,zone,angle)=>{
     const cos=Math.cos(angle),sin=Math.sin(angle);

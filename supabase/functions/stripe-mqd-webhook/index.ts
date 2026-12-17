@@ -3,6 +3,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.95.0";
 import { quantityFromOrderItem, shippingCentsForQuantity } from "../_shared/mqd-shipping.js";
 import { escapeMqdEmailHtml, mqdOwnerEmails, queueMqdEmail } from "../_shared/mqd-email.js";
+import { recordHatPayment } from "../mqd-hat-quotes/payment-event.js";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -57,7 +58,7 @@ function stripeId(value: any) {
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok");
-  if (req.method === "GET") return json({ ok: true, service: "stripe-mqd-webhook", version: 9 });
+  if (req.method === "GET") return json({ ok: true, service: "stripe-mqd-webhook", version: 9, hatQuotes: true });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   try {
     const url = Deno.env.get("SUPABASE_URL") || "";
@@ -81,6 +82,11 @@ Deno.serve(async (req: Request) => {
     const session = event?.data?.object || {};
     const supported = ["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed"];
     if (!supported.includes(event.type)) return json({ received: true, ignored: true });
+
+    if (session.metadata?.mqd_hat_quote) {
+      const {body, status} = await recordHatPayment(supabase, session, event);
+      return json(body, status);
+    }
 
     const orderNumbers = orderNumbersFor(session);
     if (!orderNumbers.length) return json({ error: "Checkout session has no valid order references" }, 400);

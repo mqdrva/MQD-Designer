@@ -94,7 +94,8 @@ const seed=[
 const $=id=>document.getElementById(id);
 // Every premium garment uses the shared model and artwork frames.
 applyGarmentMappings(seed);
-const ownerMode=new URLSearchParams(location.search).get('owner')==='1';
+const editorParams=new URLSearchParams(location.search);
+const ownerMode=editorParams.get('owner')==='1';
 document.body.classList.toggle('owner-mode',ownerMode);
 let catalog=JSON.parse(localStorage.getItem('mqd-catalog')||'null')||seed;
 applyGarmentMappings(catalog);
@@ -102,7 +103,8 @@ applyGarmentMappings(catalog);
 const seedMaskModel=seed.find(p=>p.id==='mask')?.model;
 const catalogMask=catalog.find(p=>p.id==='mask');
 if(catalogMask&&seedMaskModel)catalogMask.model=seedMaskModel;
-let product=catalog[0],activeZone=product.zones[0],activeLayerId=null,layerSeq=1;
+const initialHat=editorParams.get('product')==='hat'&&catalog.find(entry=>entry.id==='hat');
+let product=initialHat||catalog[0],activeZone=product.zones[0],activeLayerId=null,layerSeq=1;
 const designs={};
 const history=[],future=[];
 function mobileEditorView(){return window.matchMedia('(max-width:850px)').matches;}
@@ -2479,7 +2481,14 @@ $('textItalic')?.addEventListener('click',()=>{const l=activeLayer();if(!l||l.ty
 $('textAlign')?.addEventListener('change',e=>updateTextProp('align',e.target.value));
 initTextFonts();
 
-$('productSelect').onchange=e=>selectProduct(e.target.value);$('addImageBtn').onclick=()=>$('artUpload').click();$('artUpload').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>addImage(rd.result,f.name);rd.readAsDataURL(f);e.target.value='';};$('addTextBtn').onclick=addText;$('zoneColor').oninput=e=>{const v=e.target.value.toUpperCase();$('zoneHex').value=v;cancelAnimationFrame(colorRaf);colorRaf=requestAnimationFrame(()=>setBackground(v,false));};$('zoneColor').onchange=e=>setBackground(e.target.value.toUpperCase(),false);$('zoneHex').onchange=e=>{const v=normalizeHex(e.target.value);if(v)setBackground(v);else renderStatus();};$('applyAll').onclick=applyBackgroundAll;
+$('productSelect').onchange=e=>{
+  if(e.target.value==='hat'&&!ownerMode){
+    e.target.value=product.id;
+    window.open('/hats','_blank','noopener');
+    return;
+  }
+  selectProduct(e.target.value);
+};$('addImageBtn').onclick=()=>$('artUpload').click();$('artUpload').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>addImage(rd.result,f.name);rd.readAsDataURL(f);e.target.value='';};$('addTextBtn').onclick=addText;$('zoneColor').oninput=e=>{const v=e.target.value.toUpperCase();$('zoneHex').value=v;cancelAnimationFrame(colorRaf);colorRaf=requestAnimationFrame(()=>setBackground(v,false));};$('zoneColor').onchange=e=>setBackground(e.target.value.toUpperCase(),false);$('zoneHex').onchange=e=>{const v=normalizeHex(e.target.value);if(v)setBackground(v);else renderStatus();};$('applyAll').onclick=applyBackgroundAll;
 [['layerX','x',Number],['layerY','y',Number],['layerScale','scale',v=>Number(v)/100],['layerRotation','rotation',Number]].forEach(([id,p,fn])=>$(id).oninput=e=>updateLayer(p,fn(e.target.value)));
 function deleteActiveLayer(){const l=activeLayer();if(!l||l.templateRole)return false;const arr=zoneState().layers,index=arr.findIndex(x=>x.id===l.id);if(index<0)return false;snapshot();arr.splice(index,1);activeLayerId=arr.at(-1)?.id||null;renderAll();return true;}
 function keyboardTargetIsEditable(target){const tag=String(target?.tagName||'').toUpperCase();return tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||target?.isContentEditable===true;}
