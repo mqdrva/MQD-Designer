@@ -160,7 +160,10 @@ button:disabled { opacity: .65; cursor: wait; }
   .mobile-quote-bar span { display: block; color: #55565b; font-size: .75rem; }
   .mobile-quote-bar strong { display: block; margin-top: 2px; font-size: .9rem; font-variant-numeric: tabular-nums; }
   .mobile-quote-bar button { flex-shrink: 0; min-height: 44px; }
-  body:has(#hat-request :is(input, textarea):focus) .mobile-quote-bar { display: none; }
+  .mobile-quote-bar.quote-form-in-view,
+  body:has(.request-panel:focus-within) .mobile-quote-bar { display: none; }
+  #request-heading { scroll-margin-top: 12px; }
+  #hat-request button { width: 100%; min-height: 44px; }
 }
 
 .hat-finish-link {
