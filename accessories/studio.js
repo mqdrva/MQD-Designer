@@ -1,3 +1,4 @@
+import {preparePhoto} from './photo.js?v=phone1';
 import {TEXT_FONTS} from '../v20/text-fonts.js';
 import {accessoryNavigation} from './navigation.js';
 import {products,priceLabel,unitPriceCents,isMugWrap,mugPrintSpec,dollars,initial,dimensions,panels,printSize,printPixels,allowedLayout,panelCap} from './catalog.js?v=metal1';
@@ -175,7 +176,8 @@ function update(){
   dirty=true;
   const ppi=printSize(state);
   $('quality').className=state.image&&ppi<150?'warn':'';
-  $('quality').textContent=state.image?(ppi+(state.p.id==='metal'?' ppi at print size':' ppi at sample size')+(ppi<150?' · Low resolution. Try a larger image.':'')):state.sample?'Morales sample logo · Upload your own to replace it.':'PNG, JPG or WebP · Up to 20 MB';
+  $('quality').textContent=state.image?(ppi+(state.p.id==='metal'?' ppi at print size':' ppi at sample size')+(ppi<150?' · Low resolution. Try a larger image.':'')):state.sample?'Morales sample logo · Upload your own to replace it.':'JPG, PNG, HEIC, WebP or AVIF · Up to 50 MB';
+  showPhotoStatus();
   $('percent').textContent=state.scale+'%';
   $('type').hidden=!state.text;
   syncText();
@@ -295,34 +297,68 @@ $('fill').onclick=()=>{
 };
 function resetArt(useSample){
   action(()=>{
+    ui().photo=null;
     state.image=null;state.file=null;state.sample=useSample;state.scale=100;center();
     ui().layer=useSample?'art':'text'
   })
 }
 $('remove').onclick=()=>resetArt(false);
 $('sample').onclick=()=>resetArt(true);
-$('pick').onclick=()=>$('upload').click();
+function showPhotoStatus(){
+  const photo=ui().photo,el=$('photoStatus');
+  el.className=photo?.mode||'';
+  el.textContent=photo&&(photo.mode!=='done'||state.file===photo.file)?photo.message:''
+}
+function bringPhotoIntoView(s,file){
+  requestAnimationFrame(()=>{
+    if(s!==state||s.file!==file)return;
+    const bounds=stage.getBoundingClientRect?.();
+    if(!bounds)return;
+    const visible=window.visualViewport,top=visible?.offsetTop||0;
+    if(bounds.top<top||bounds.bottom>top+(visible?.height||window.innerHeight))
+      $('productPreview').scrollIntoView({block:'start',behavior:'auto'})
+  })
+}
+$('upload').onclick=e=>{e.target.value=''};
 $('upload').onchange=async e=>{
-  const file=e.target.files[0];e.target.value='';
-  await placeFile(file,state)
+  const input=e.target,file=input.files?.[0];
+  if(file)await placeFile(file,state,false,true)
 };
-async function placeFile(file,s,restore=false){
+async function placeFile(file,s,restore=false,manual=false){
   if(!file)return;
-  if(file.size>20*1024*1024 || !['image/png','image/jpeg','image/webp'].includes(file.type)){
-    $('result').textContent='Choose a PNG, JPG or WebP up to 20 MB.';return
-  }
-  const url=URL.createObjectURL(file);
+  const local=ui(s);
+  const photo={mode:'loading',message:'Opening photo…'};
+  local.photo=photo;
+  if(s===state){showPhotoStatus();refreshShop()}
   try{
-    const img=new Image();img.src=url;await img.decode();
-    if(img.width*img.height>48000000)throw Error('Image too large');
-    if(restore){s.image=img;return true}
+    const prepared=await preparePhoto(file);
+    if(local.photo!==photo)return;
+    if(restore){
+      s.image=prepared.image;s.file=prepared.file;local.photo=null;return true
+    }
     const before=snapshot(s);
-    Object.assign(s,{file,image:img,sample:false,x:0,y:0,scale:100});
-    remember(before,s);ui(s).layer='art';ui(s).show=true;
-    if(s===state)sync();return true
-  }catch{$('result').textContent='Could not open image. Try a smaller PNG or JPG.'}
-  finally{URL.revokeObjectURL(url)}
-};
+    Object.assign(s,{file:prepared.file,image:prepared.image,sample:false,x:0,y:0,scale:100});
+    remember(before,s);local.layer='art';local.show=true;
+    Object.assign(photo,{mode:'done',file:s.file,message:prepared.converted?'Photo added. A print copy was prepared on your device.':'Photo added.'});
+    if(manual){s.view='preview';s.angle=0;light=0}
+    if(s===state){
+      sync();
+      if(manual)bringPhotoIntoView(s,s.file)
+    }
+    productCards.get(s)();
+    return true
+  }catch(error){
+    if(local.photo!==photo)return;
+    photo.mode='error';
+    photo.message=error?.message||'Could not open the photo. Please try a JPG or PNG.';
+    if(s===state){
+      showPhotoStatus();
+      $('photoStatus').scrollIntoView?.({block:'nearest'})
+    }
+  }finally{
+    if(s===state)refreshShop()
+  }
+}
 // Interaction state lives outside the printable draft and is independent per product.
 const controls=new WeakMap(),touches=new Map();
 function ui(s=state){
@@ -593,7 +629,7 @@ async function connectShop(){
   refreshShop=()=>{
     let spec,message='';
     try{spec=orderSpec(state,Number(qty.value))}catch(error){message=error.message}
-    add.disabled=busy||!spec||!enabled;
+    add.disabled=busy||ui().photo?.mode==='loading'||!spec||!enabled;
     add.textContent=busy?'Saving…':spec?'Add to cart · '+dollars(spec.quantity*spec.unitCents):'Add to cart';
     $('orderHint').textContent=!enabled?'Ordering is unavailable in this preview.':message||
       (test?'Owner sandbox only.':'Sign in before adding to save this purchase in your order history, or continue as a guest.');

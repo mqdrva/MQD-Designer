@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Custom accessories | MyMerchNow</title>
-<link rel="stylesheet" href="./studio.css?v=metal1">
+<link rel="stylesheet" href="./studio.css?v=phone1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter&family=Roboto&family=Open+Sans&family=Lato&family=Montserrat&family=Poppins&family=Oswald&family=Raleway&family=Merriweather&family=Playfair+Display&family=Nunito&family=Ubuntu&family=PT+Sans&family=Source+Sans+3&family=Noto+Sans&family=Noto+Serif&family=Rubik&family=Work+Sans&family=DM+Sans&family=Manrope&family=Bebas+Neue&family=Anton&family=Archivo&family=Cabin&family=Karla&family=Mulish&family=Quicksand&family=Fira+Sans&family=Hind&family=Arvo&family=Bitter&family=Libre+Baskerville&family=Libre+Franklin&family=Josefin+Sans&family=Exo+2&family=Barlow&family=Barlow+Condensed&family=Fjalla+One&family=Titillium+Web&family=Yanone+Kaffeesatz&family=Abril+Fatface&family=Lobster&family=Pacifico&family=Dancing+Script&family=Permanent+Marker&family=Caveat&family=Cinzel&family=Cormorant+Garamond&family=Space+Grotesk&family=League+Spartan&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Amatic+SC&family=Archivo+Black&family=Baloo+2&family=Bangers&family=Berkshire+Swash&family=Black+Ops+One&family=Boogaloo&family=Bowlby+One+SC&family=Bungee&family=Bungee+Inline&family=Bungee+Shade&family=Changa+One&family=Chewy&family=Comfortaa&family=Concert+One&family=Cookie&family=Courgette&family=Creepster&family=Fredoka&family=Fugaz+One&family=Graduate&family=Gravitas+One&family=Great+Vibes&family=Indie+Flower&family=Kaushan+Script&family=Lilita+One&family=Luckiest+Guy&family=Marck+Script&family=Mochiy+Pop+One&family=Monoton&family=Orbitron&family=Passion+One&family=Paytone+One&family=Press+Start+2P&family=Righteous&family=Rock+Salt&family=Russo+One&family=Sacramento&family=Saira+Condensed&family=Satisfy&family=Shadows+Into+Light&family=Sigmar&family=Special+Elite&family=Staatliches&family=Teko&family=Ultra&family=Yellowtail&family=Zeyada&display=swap" rel="stylesheet">
@@ -30,7 +30,7 @@
 <div class="title"><h1>Accessories</h1><span>9 products</span></div>
 <nav id="products" aria-label="Choose a product"></nav>
 <div class="studio">
-<section class="visual" aria-label="Product preview">
+<section class="visual" id="productPreview" aria-label="Product preview">
 <div class="toolbar"><span id="mode"></span><div id="tabs" class="choices"><button data-mode="preview">Preview</button><button data-mode="edit">Edit design</button></div></div>
 <div id="stage"><canvas id="proof" tabindex="0" aria-describedby="guide" aria-label="Personalized product"></canvas></div>
 <div class="bottom">
@@ -70,8 +70,8 @@
 <p id="backgroundNote" aria-live="polite"></p>
 </section>
 <div class="row"><h3>Artwork</h3><button id="sample" class="link">Use sample</button><button id="remove" class="link">Remove</button></div>
-<input hidden type="file" id="upload" accept="image/png,image/jpeg,image/webp">
-<button id="pick" class="primary">Upload photo or logo</button>
+<label id="pick" class="primary" for="upload">Upload photo or logo<input type="file" id="upload" aria-label="Upload photo or logo" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif"></label>
+<p id="photoStatus" role="status" aria-live="polite" aria-atomic="true"></p>
 <button type="button" id="reuse" hidden>Use my shirt artwork</button>
 <p id="quality" role="status"></p>
 <details id="position"><summary>Artwork size</summary>
@@ -121,5 +121,5 @@
 <ul id="everydayOrders" aria-label="Your paid MyMerchNow orders"></ul>
 </dialog>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
-<script type="module" src="./studio.js?v=metal1"></script>
+<script type="module" src="./studio.js?v=phone1"></script>
 </body></html>
