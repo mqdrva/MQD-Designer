@@ -1,7 +1,7 @@
 import {rememberTransferDraft} from './transfer-account-draft.js';
 
 // Remove empty pixels around a transparent print without copying the garment or guides.
-export async function trimPrint(canvas){
+export async function trimPrint(canvas,redrawText){
   const {width:w,height:h}=canvas,ctx=canvas.getContext('2d');
   const pixels=ctx.getImageData(0,0,w,h).data;
   let l=w,t=h,r=-1,b=-1;
@@ -10,8 +10,19 @@ export async function trimPrint(canvas){
     if(x<l)l=x;if(x>r)r=x;if(y<t)t=y;if(y>b)b=y;
   }
   if(r<l)throw Error('No visible artwork. Choose another layer or area.');
-  const out=document.createElement('canvas');out.width=r-l+1;out.height=b-t+1;
-  out.getContext('2d').drawImage(canvas,-l,-t);
+  const width=r-l+1,height=b-t+1;
+  const out=document.createElement('canvas');
+  if(redrawText){
+    // Render glyphs again within the measured bounds, without enlarging any bitmap.
+    const k=3600/Math.max(width,height);
+    out.width=Math.round(width*k);out.height=Math.round(height*k);
+    const context=out.getContext('2d');
+    context.scale(k,k);context.translate(-l,-t);
+    redrawText(context,{x:0,y:0,w,h});
+  }else{
+    out.width=width;out.height=height;
+    out.getContext('2d').drawImage(canvas,-l,-t);
+  }
   return new Promise((resolve,reject)=>out.toBlob(blob=>blob?resolve(new File([blob],'shirt-design.png',{type:'image/png'})):reject(Error('Could not export this print.')),'image/png'));
 }
 

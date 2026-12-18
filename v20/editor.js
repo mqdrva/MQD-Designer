@@ -2797,7 +2797,20 @@ if(document.getElementById('accessoryEntry')){
       if(payload?.design?.template?.demo||remainingTemplateFields(payload).length)return [];
       const choices=[];
       const layer=activeLayer();
-      const render=(zone,filter)=>trimPrint(makeCleanZoneArtworkCanvas(zone,3000,{flat:true,layerFilter:filter}));
+      const render=(zone,filter)=>{
+        const visible=zoneState(zone,true).layers.filter(l=>l.visible!==false&&(!filter||filter(l)));
+        const flat=makeCleanZoneArtworkCanvas(zone,3000,{flat:true,layerFilter:filter});
+        if(!visible.every(l=>l.type==='text'))return trimPrint(flat);
+        return trimPrint(flat,(context,bounds)=>{
+          for(const text of visible){
+            context.save();
+            context.translate(bounds.w/2+(text.x||0)*bounds.w/200,bounds.h/2+(text.y||0)*bounds.h/200);
+            context.rotate((text.rotation||0)*Math.PI/180);
+            drawTextLayer(context,text,bounds,zone);
+            context.restore();
+          }
+        });
+      };
       if(layer&&layer.visible!==false&&['text','image'].includes(layer.type))
         choices.push({label:'Selected layer · '+activeZone,file:()=>render(activeZone,l=>l.id===layer.id)});
       for(const zone of [...new Set([activeZone,...product.zones])]){
