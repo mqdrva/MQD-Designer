@@ -1,5 +1,5 @@
-const SUPABASE_URL = 'https://gsxuhpffgdffsqksrkrf.supabase.co';
-const PUBLISHABLE_KEY = 'sb_publishable_T8BLz1mvCQGfs1-8Fa574A_imKn7qx4';
+export const SUPABASE_URL = 'https://gsxuhpffgdffsqksrkrf.supabase.co';
+export const PUBLISHABLE_KEY = 'sb_publishable_T8BLz1mvCQGfs1-8Fa574A_imKn7qx4';
 let clientPromise;
 export function everydayClient() {
   return clientPromise ||= import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/+esm').then(({ createClient }) => createClient(SUPABASE_URL, PUBLISHABLE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })).catch(error => { clientPromise = null; throw error; });
@@ -10,9 +10,9 @@ export async function everydayGoogleSignIn(client, saveDraft, storage = sessionS
   const { error } = await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: origin + '/' } });
   if (error) { storage.removeItem('mqd-everyday-auth-return'); throw error; }
 }
-export async function transferGoogleSignIn(client, saveDraft, storage = sessionStorage, origin = location.origin, test = false) {
+export async function transferGoogleSignIn(client, saveDraft, storage = sessionStorage, origin = location.origin, test = false, accessory = false) {
   await saveDraft();
-  storage.setItem('mqd-everyday-auth-return', test ? 'transfers-test' : 'transfers');
+  storage.setItem('mqd-everyday-auth-return', accessory ? (test ? 'accessories-test' : 'accessories') : test ? 'transfers-test' : 'transfers');
   const { error } = await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: origin + '/' } });
   if (error) { storage.removeItem('mqd-everyday-auth-return'); throw error; }
 }
@@ -20,6 +20,10 @@ const transferDraftId = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 export function transferReturnPath(search) {
   const query = new URLSearchParams(search);
   const target = query.get('mqdAccountReturn');
+  if (target === 'accessory' || target === 'accessory-test') {
+    const id=query.get('mqdAccessoryDraft');
+    return '/accessories/?'+(target==='accessory-test'?'mqdStripeTest=1&':'')+(transferDraftId.test(id||'')?'mqdAccessoryDraft='+id:'');
+  }
   if (target !== 'transfer' && target !== 'transfer-test') return null;
   const next = new URLSearchParams();
   if (target === 'transfer-test') next.set('mqdStripeTest', '1');
@@ -27,11 +31,11 @@ export function transferReturnPath(search) {
   if (transferDraftId.test(id || '')) next.set('mqdTransferDraft', id);
   return '/transfers.html' + (next.size ? '?' + next : '');
 }
-export async function transferEmailSignIn(client, email, saveDraft, origin = location.origin, test = false) {
+export async function transferEmailSignIn(client, email, saveDraft, origin = location.origin, test = false, accessory = false) {
   const id = await saveDraft();
   const redirect = new URL('/', origin);
-  redirect.searchParams.set('mqdAccountReturn', test ? 'transfer-test' : 'transfer');
-  if (transferDraftId.test(id || '')) redirect.searchParams.set('mqdTransferDraft', id);
+  redirect.searchParams.set('mqdAccountReturn', accessory ? (test ? 'accessory-test' : 'accessory') : test ? 'transfer-test' : 'transfer');
+  if (transferDraftId.test(id || '')) redirect.searchParams.set(accessory?'mqdAccessoryDraft':'mqdTransferDraft', id);
   const { error } = await client.auth.signInWithOtp({
     email: email.trim(),
     options: { emailRedirectTo: redirect.href, shouldCreateUser: true }
@@ -40,6 +44,7 @@ export async function transferEmailSignIn(client, email, saveDraft, origin = loc
 }
 export function takeEverydayReturn(storage) {
   const value = storage.getItem('mqd-everyday-auth-return'); storage.removeItem('mqd-everyday-auth-return');
+  if(value==='accessories'||value==='accessories-test')return '/accessories/'+(value==='accessories-test'?'?mqdStripeTest=1':'');
   return value === 'transfers-test' ? '/transfers.html?mqdStripeTest=1' : value === 'transfers' ? '/transfers.html' : value === 'everyday' ? '/everyday.html' : value === 'preview' ? '/everyday-preview.html?mqdStripeTest=1' : null;
 }
 export async function customerOrders(client, user, { paidOnly = false } = {}) {
@@ -49,7 +54,7 @@ export async function customerOrders(client, user, { paidOnly = false } = {}) {
   const { data, error } = await orders.order('created_at', { ascending: false }).limit(50);
   if (error) throw error; return data || [];
 }
-export function connectEverydayAccount({ saveDraft, status, transfer = false, test = false }, dependencies = {}) {
+export function connectEverydayAccount({ saveDraft, status, transfer = false, test = false, accessory = false }, dependencies = {}) {
   const $ = id => document.getElementById(id), button = $('everydayAccount'), dialog = $('everydayAccountDialog');
   if (!button || !dialog) return;
   let session = null, loading = true, requestVersion = 0;
@@ -57,7 +62,7 @@ export function connectEverydayAccount({ saveDraft, status, transfer = false, te
   const emailForm = transfer ? $('transferEmailForm') : null;
   function display() {
     button.textContent = session?.user && !session.user.is_anonymous ? 'My Account' : 'Sign in';
-    $('everydayAccountEmail').textContent = session?.user?.email || 'One account for apparel and transfers.';
+    $('everydayAccountEmail').textContent = session?.user?.email || 'One account for apparel, transfers and accessories.';
     $('everydayGoogleSignIn').hidden = !!session?.user && !session.user.is_anonymous;
     $('everydaySignOut').hidden = !session;
     if (emailForm) emailForm.hidden = !!session?.user && !session.user.is_anonymous;
@@ -82,7 +87,7 @@ export function connectEverydayAccount({ saveDraft, status, transfer = false, te
   $('everydayGoogleSignIn').onclick = async () => {
     $('everydayGoogleSignIn').disabled = true;
     try {
-      if (transfer) await transferGoogleSignIn(await loadClient(), saveDraft, sessionStorage, location.origin, test);
+      if (transfer) await transferGoogleSignIn(await loadClient(), saveDraft, sessionStorage, location.origin, test, accessory);
       else await everydayGoogleSignIn(await loadClient(), saveDraft);
     }
     catch (error) { status(error.message); $('everydayAccountMessage').textContent = `Could not sign in: ${error.message}`; }
@@ -94,7 +99,7 @@ export function connectEverydayAccount({ saveDraft, status, transfer = false, te
     if (!email || submit.disabled) return;
     submit.disabled = true;
     try {
-      await transferEmailSignIn(await loadClient(), email, saveDraft, location.origin, test);
+      await transferEmailSignIn(await loadClient(), email, saveDraft, location.origin, test, accessory);
       message.textContent = 'Check your email for the sign-in link. Open it in this browser to pick up your artwork.';
     } catch {
       message.textContent = 'The sign-in link could not be sent. Check the email address and try again.';

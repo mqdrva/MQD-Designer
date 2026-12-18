@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Preview custom accessories | MyMerchNow</title>
+<link rel="stylesheet" href="./studio.css">
+</head><body>
+<header><div><img id="brandLogo" src="../assets/brand-logo.png" alt="Morales Quality Designs"><b>MyMerch<span>Now</span></b><small id="accessoryMode">Preview · Ordering coming soon</small>
+<div id="shopNav" role="navigation" aria-label="MyMerchNow" hidden>
+<a href="/" target="_blank" rel="noopener">Home</a>
+<a id="backToShirt" href="/index.html" target="_blank" rel="noopener">T-shirts</a>
+<details id="shopSections"><summary>Menu</summary>
+<div class="shopLinks">
+<a id="everydayShirts" href="/everyday.html" target="_blank" rel="noopener">Everyday shirts</a>
+<small id="mainSiteLabel" hidden>Live store · opens separately</small>
+<a data-store href="/index.html" target="_blank" rel="noopener">Premium shirts</a>
+<a data-store href="/index.html?openDesigns=1" target="_blank" rel="noopener">My saved designs</a>
+<a data-store href="/design-gallery.html" target="_blank" rel="noopener">Design gallery</a>
+<a data-store href="/hats" target="_blank" rel="noopener">Hats</a>
+<a data-store href="/transfers.html" target="_blank" rel="noopener">Buy transfers</a>
+<a data-store href="/shirt-games/" target="_blank" rel="noopener">Shirt Games</a>
+<a data-store href="/contact.html" target="_blank" rel="noopener">Contact us</a>
+</div></details>
+<button type="button" id="everydayAccount">Sign in</button>
+<a href="/index.html?openCart=1" id="sharedCart" target="_blank" rel="noopener">Cart (0)</a>
+</div></div></header>
+<main>
+<div class="title"><h1>Accessories</h1><span>8 products</span></div>
+<nav id="products" aria-label="Choose a product"></nav>
+<div class="studio">
+<section class="visual" aria-label="Product preview">
+<div class="toolbar"><span id="mode"></span><div id="tabs" class="choices"><button data-mode="preview">Preview</button><button data-mode="edit">Edit design</button></div></div>
+<div id="stage"><canvas id="proof" tabindex="0" aria-describedby="guide" aria-label="Personalized product"></canvas></div>
+<div class="bottom">
+<div id="rotation"><button id="turn" aria-label="Turn 90 degrees">↻ 90°</button><input aria-label="Rotate drinkware" type="range" min="-180" max="180" value="0" id="spin"><button id="zero">Front</button></div>
+<div id="angles" class="choices"><button data-angle="-1">Left</button><button data-angle="0">Front</button><button data-angle="1">Right</button></div>
+</div>
+<div id="quick">
+<div class="quick-row">
+<div class="choices" id="layers" role="group" aria-label="Select a layer"><button id="artLayer">Artwork</button><button id="textLayer">Text</button></div>
+<button id="undo" aria-label="Undo last edit" title="Undo">↶ <span>Undo</span></button>
+<button id="redo" aria-label="Redo last edit" title="Redo">↷ <span>Redo</span></button>
+</div>
+<div class="quick-row" role="group" aria-label="Adjust selected layer">
+<button id="smaller" aria-label="Make selection smaller">−</button>
+<output id="zoom" aria-label="Selection size"></output>
+<button id="larger" aria-label="Make selection larger">+</button>
+<button id="center">Center</button>
+<button id="fit">Fit</button><button id="fill">Fill</button>
+</div>
+<div id="guide"></div>
+</div>
+</section>
+<section class="editor">
+<div class="price-line"><h2 id="name"></h2><strong id="unitPrice" aria-live="polite"></strong></div><p id="details"></p>
+<div class="choices" id="layouts"><button data-layout="single">One side</button><button data-layout="both">Both sides</button><button data-layout="wrap">Full wrap</button></div>
+<p id="wrapNote" hidden></p>
+<label id="finish" hidden><input type="checkbox" id="raised"><span>Raised Print</span><strong>+$10</strong></label>
+<p id="finishNote" hidden>Raised edges are simulated. The price includes the selected finish.</p>
+<div class="choices" id="orientation"><button data-wide="0">Portrait</button><button data-wide="1">Landscape</button></div>
+<section class="background-tools" aria-labelledby="backgroundTitle">
+<div class="row"><h3 id="backgroundTitle">Background color</h3><button class="link" id="clearBackground">Clear</button></div>
+<div id="swatches" role="group" aria-label="Background colors"></div>
+<div class="row color-entry"><label for="backgroundPicker">Custom color</label>
+<input id="backgroundPicker" type="color" value="#ffffff">
+<input type="text" id="backgroundHex" autocomplete="off" spellcheck="false" placeholder="No fill" maxlength="7" aria-label="Background hex color" aria-describedby="backgroundNote"></div>
+<p id="backgroundNote" aria-live="polite"></p>
+</section>
+<div class="row"><h3>Artwork</h3><button id="sample" class="link">Use sample</button><button id="remove" class="link">Remove</button></div>
+<input hidden type="file" id="upload" accept="image/png,image/jpeg,image/webp">
+<button id="pick" class="primary">Upload photo or logo</button>
+<button type="button" id="reuse" hidden>Use my shirt artwork</button>
+<p id="quality" role="status"></p>
+<details id="position"><summary>Artwork size</summary>
+<label>Scale<input type="range" id="scale" min="10" max="350"><output id="percent"></output></label>
+</details>
+<div class="row"><h3>Personalize</h3><button id="clear" class="link">Clear text</button></div>
+<div class="row"><input id="text" type="text" maxlength="60" placeholder="Add a name or message" aria-label="Custom text"><input type="color" id="color" aria-label="Text color"></div>
+<div id="type">
+<div class="row"><select id="font" aria-label="Font"><option value="Arial">Bold</option><option value="Georgia">Classic</option><option value="Courier New">Typewriter</option></select><label>Size<input aria-label="Text size" type="range" min="25" max="220" id="size"></label></div>
+<label>Height<input aria-label="Text position" type="range" id="ty" min="-45" max="45"></label>
+</div>
+<p id="hint"></p>
+<button type="button" id="png" class="primary" style="width:100%">Save preview</button>
+<p>Try your design and save a preview. Accessory ordering is coming soon.</p>
+<p id="result" role="status"></p>
+</section></div>
+<footer>Preview prices in USD before shipping and tax. Save your preview before closing or refreshing this tab.</footer>
+</main>
+<dialog id="everydayAccountDialog" aria-labelledby="transferAccountTitle">
+<div class="transfer-account-heading"><h2 id="transferAccountTitle">Your MyMerchNow account</h2><button type="button" id="everydayAccountClose">Close</button></div>
+<p id="everydayAccountEmail"></p><p id="everydayAccountMessage" role="status"></p>
+<button class="primary" type="button" id="everydayGoogleSignIn">Continue with Google</button>
+<form id="transferEmailForm" class="transfer-email-form">
+<label for="transferSignInEmail">Email address</label>
+<input type="email" id="transferSignInEmail" autocomplete="email" required>
+<button type="submit" id="transferEmailButton">Email me a sign-in link</button>
+</form>
+<button type="button" id="everydaySignOut" hidden>Sign out</button>
+<ul id="everydayOrders" aria-label="Your paid MyMerchNow orders"></ul>
+</dialog>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
+<script type="module" src="./studio.js"></script>
+</body></html>

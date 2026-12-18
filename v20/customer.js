@@ -1168,7 +1168,14 @@ window.addEventListener('DOMContentLoaded',()=>{
   updateCartButton();
   void loadSelectedTemplate({onLoad:()=>{activeCloudDesign=null;}}).catch(error=>alert(error.message));
   restoreAuthFromRedirect().then(({session,callbackError})=>{
-    void completeAuth(session).catch(console.error);
+    void completeAuth(session).then(()=>{
+      const url=new URL(location.href);
+      if(!callbackError&&url.searchParams.get('openDesigns')==='1'){
+        url.searchParams.delete('openDesigns');
+        history.replaceState(history.state,'',url);
+        return openCustomerAccount();
+      }
+    }).catch(console.error);
     if(new URLSearchParams(location.search).get('signIn')==='try-on'&&!isPermanentUser()){
       openAuth('Sign in with Google or Email to use virtual try-on. After signing in, return to the try-on tab. Guest checkout does not unlock virtual try-on.');
     }
