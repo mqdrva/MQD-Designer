@@ -3,36 +3,45 @@
 // Build-time composition keeps the existing editor closure and approved mapping behavior intact.
 
 // @mapping-begin imports
+import {renderDrawstrings,paintDrawstrings} from './drawstrings.js';
 import {teamLogoImage,teamRenderZone} from './team-brand-render.js';
 import {partitionTshirtBodyTriangle,tshirtSleeveArtworkBounds} from './tshirt-armhole-seams.js?v=2';
-import {refineTshirtCollar} from './tshirt-collar-shell.js';
+import {finishTshirtPreview,mapFrontShoulders} from './tshirt-finish.js?v=2';
 import {tshirtBodyPlacementFrame,matchTshirtDuplicatePlacement} from './tshirt-duplicate-placement.js';
 import {tshirtSeamFrame,renderTshirtSeamMirror} from './tshirt-seam-mirror.js';
 import {createTshirtNeckInterior} from './tshirt-neck-interior.js?armhole=v2';
 import {createTshirtCollarFrame} from './tshirt-collar-frame.js';
 import {loadTshirtSurfaceUv,applyTshirtSurfaceUv} from './tshirt-surface-uv.js';
-import {createHoodMaskPanels} from './hood-mask-panels.js';
-import {createHoodedLongSleevePanels,hoodedLongSleeveArtworkTransform} from './hooded-long-sleeve-panels.js';
+import {fitHoodMaskShirt} from './hood-mask-finish.js';
+import {fitHoodedShirt} from './hooded-long-sleeve-finish.js';
+import {buildShortPoloPreview,poloBackBase} from './short-polo-finish.js';
+import {buildLongPoloPreview} from './long-polo-finish.js';
+import {buildLongSleevePreview} from './long-sleeve-finish.js';
 import {partitionLongSleeveTriangle,longSleevePanelUv} from './long-sleeve-panels.js';
 import {bodyPatternUv} from './long-sleeve-pattern-uv.js';
-import {createJacketZones,jacketProjection,setJacketPanelUvs} from './lightweight-jacket-renderer.js?v=surface-1';
+import {createFittedJacket} from './lightweight-jacket-finish.js';
+import {jacketProjection,setJacketPanelUvs} from './lightweight-jacket-renderer.js?v=surface-1';
 import {jacketSplashPreviewFrame} from './jacket-splash-preview.js';
 import {isJacketSplash5,drawJacketSplash5} from './jacket-splash-5.js?v=back-1';
 import {hoodieFrontArtworkV} from './hoodie-front-calibration.js';
 import {hoodieSplashPreviewFrame,hoodieArtworkBatches} from './hoodie-splash-preview.js?v=3';
 import {shirtSplashPreviewFrame,clipShirtSplash,isShirtSplash,shirtSplashCutFrame} from './shirt-splash-preview.js?v=2';
 import {isCutlineBottomArtwork,drawFittedSplash} from './water-splash-fit.js?v=grass-1';
-import {createHatZones,hatProjection} from './hat-renderer.js';
-import {createShortsPanels,shortsTemplatePolygons} from './shorts-panels.js';
+import {finishHat,paintHat} from './hat-finish.js';
+import {shortsTemplatePolygons} from './shorts-panels.js';
+import {fitShorts} from './shorts-finish.js';
 import {createSweatPanels,sweatTemplate} from './sweat-pants-panels.js';
-import {createMaskSurface,applyMaskTexture,MASK_MAPPING_CALIBRATION} from './mask-renderer.js';
+import {finishSweatpants} from './sweat-pants-finish.js';
+import {applyMaskTexture,MASK_MAPPING_CALIBRATION} from './mask-renderer.js';
+import {finishFaceMask} from './face-mask-finish.js';
 import {partitionLongSleevePoloTriangle} from './long-sleeve-polo-panels.js';
+import {buildFleecePreview,paintFleecePanel} from './fleece-hoodie-finish.js';
 import {partitionFleeceHoodieTriangle,hoodiePanelNames,HOODIE_WAISTBAND_TOP_Y} from './fleece-hoodie-panels.js';
 import {panelNames, partitionTriangle, partitionBodyTriangle, panelUv} from './panels.js';
 import {TSHIRT_FACE_COUNT,isTshirtCollarFace} from './tshirt-collar-mask.js';
 import {POLO_FACE_COUNT,isPoloCollarFace} from './polo-collar-mask.js';
 import {TSHIRT_BODY_ARTWORK_OFFSET_Y,tshirtBodyImageOffsetY} from './tshirt-artwork-calibration.js';
-import {tshirtSideWrapUv,isTshirtSleeveInterior,isTshirtCollarInterior} from './tshirt-side-wrap.js';
+import {tshirtSideWrapUv,isTshirtCollarInterior} from './tshirt-side-wrap.js';
 // @mapping-end imports
 
 // @mapping-begin ensureTemplateImage
@@ -1150,7 +1159,54 @@ function garmentCopyFamily(id){
 // @mapping-end garmentCopyFamily
 
 // @mapping-begin fitGarment
-function fitGarment(){const box=new THREE.Box3().setFromObject(garment),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),m=Math.max(size.x,size.y,size.z);garment.position.sub(center);camera.position.set(0,m*.45,m*2.15);camera.near=m/100;camera.far=m*20;camera.updateProjectionMatrix();controls.target.set(0,0,0);controls.update();}
+// Keep the original elevation and distance whenever there is room. Narrow
+// desktop columns must also fit the bill and sleeves as the user turns them.
+function garmentViewDistance(size,radius,aspect,fov,heightFit){
+ const slope=Math.tan(fov*Math.PI/360)*aspect*.91;
+ const vertical=.45,forward=2.15,orbit=Math.hypot(vertical,forward);
+ // Horizontal extent over a full turn, allowing for perspective and tilt.
+ const widthFit=radius*Math.hypot(1/slope,forward/orbit)+size.y*.5*vertical/orbit;
+ return Math.max(Math.max(size.x,size.y,size.z)*orbit,widthFit,heightFit);
+}
+function resizeGarmentView(){
+ const fit=garment?.userData?.previewFit;
+ if(!fit)return;
+ const next=garmentViewDistance(fit.size,fit.radius,camera.aspect,camera.fov,fit.heightFit);
+ if(fit.distance===next)return;
+ // Preserve the customer's orbit direction, pan and relative zoom.
+ camera.position.sub(controls.target).multiplyScalar(next/fit.distance).add(controls.target);
+ camera.far=Math.max(fit.far,next*4);
+ fit.distance=next;
+}
+function fitGarment(){
+ const box=new THREE.Box3().setFromObject(garment);
+ const size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
+ const m=Math.max(size.x,size.y,size.z),v=new THREE.Vector3();
+ const eye=new THREE.Vector3(0,.45,2.15).normalize();
+ const verticalSlope=Math.tan(camera.fov*Math.PI/360)*.94;
+ let radius=0,heightFit=0;
+ // Measure the scan once. Using the corners of its box would leave large
+ // margins on round products such as the face mask and hat.
+ garment.traverseVisible(mesh=>{
+  const p=mesh.isMesh&&mesh.geometry.getAttribute('position');
+  if(!p)return;
+  for(let i=0;i<p.count;i++){
+   v.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld).sub(center);
+   const r=Math.sqrt(v.x*v.x+v.z*v.z);
+   radius=Math.max(radius,r);
+   // At this elevation the closest turn of a point limits its vertical fit.
+   heightFit=Math.max(heightFit,v.y*eye.y+r*eye.z+Math.abs(v.y*eye.z-r*eye.y)/verticalSlope);
+  }
+ });
+ garment.position.sub(center);
+ controls.target.set(0,0,0);
+ camera.position.set(0,m*.45,m*2.15);
+ camera.near=m/100;camera.far=m*20;
+ garment.userData.previewFit={size,radius,heightFit,distance:camera.position.length(),far:camera.far};
+ resizeGarmentView();
+ camera.updateProjectionMatrix();
+ controls.update();
+}
 // @mapping-end fitGarment
 
 // @mapping-begin clearDecals
@@ -1186,6 +1242,24 @@ function splitTshirtGeometry(sourceMesh){
  const shortPolo=product.id==='short-sleeve-polo';
  const geometry=sourceMesh.geometry;if(!geometry?.getAttribute('position')||!sourceMesh.parent)return false;
  if(!geometry.getAttribute('normal'))geometry.computeVertexNormals();
+ if(longSleeve){
+  const fitted=buildLongSleevePreview(sourceMesh,tshirtZoneMeshes,tshirtInteriorMeshes,THREE);
+  if(fitted){
+   sourceMesh.parent.add(fitted);tshirtZoneGroup=fitted;sourceMesh.visible=false;return true;
+  }
+ }
+ if(shortPolo){
+  const fitted=buildShortPoloPreview(sourceMesh,tshirtZoneMeshes,tshirtInteriorMeshes,THREE);
+  if(fitted){
+   sourceMesh.parent.add(fitted);tshirtZoneGroup=fitted;sourceMesh.visible=false;return true;
+  }
+ }
+ if(longSleevePolo){
+  const fitted=buildLongPoloPreview(sourceMesh,tshirtZoneMeshes,tshirtInteriorMeshes,THREE);
+  if(fitted){
+   sourceMesh.parent.add(fitted);tshirtZoneGroup=fitted;sourceMesh.visible=false;return true;
+  }
+ }
  const pos=geometry.getAttribute('position'),normal=geometry.getAttribute('normal'),index=geometry.index;
  const buffers=panelNames.map(()=>({P:[],N:[],UV:[],min:{x:Infinity,y:Infinity,z:Infinity},max:{x:-Infinity,y:-Infinity,z:-Infinity}}));
  const sleeveInteriors=new Map();
@@ -1199,7 +1273,7 @@ function splitTshirtGeometry(sourceMesh){
   for(const [zi,poly] of parts){
    const out=buffers[zi];
    for(let k=1;k<poly.length-1;k++){
-    const face=[poly[0],poly[k],poly[k+1]],interior=useExactCollar&&(isTshirtSleeveInterior(panelNames[zi],face)||zi===4&&isTshirtCollarInterior(face));
+    const face=[poly[0],poly[k],poly[k+1]],interior=useExactCollar&&zi===4&&isTshirtCollarInterior(face);
     if(interior&&!sleeveInteriors.has(zi))sleeveInteriors.set(zi,{P:[],N:[]});
     const target=interior?sleeveInteriors.get(zi):out;
     for(const v of face){
@@ -1232,7 +1306,7 @@ function splitTshirtGeometry(sourceMesh){
   const zone=panelNames[zi],m=new THREE.MeshStandardMaterial({color:zoneState(zone).background||'#FFFFFF',roughness:1,metalness:0,side:THREE.DoubleSide});
   const mesh=new THREE.Mesh(g,m);mesh.name='MQD_Tshirt_'+zone.replace(/\s+/g,'_')+'_Interior';group.add(mesh);tshirtInteriorMeshes.set(zone,mesh);
  }
- if(product.id==='tshirt'){tshirtInteriorMeshes.set('Collar',refineTshirtCollar(tshirtZoneMeshes.get('Collar'),tshirtInteriorMeshes.get('Collar'),THREE,zoneState('Collar').background||'#FFFFFF',[tshirtZoneMeshes.get('Front'),tshirtZoneMeshes.get('Back')]));const oldNeck=tshirtInteriorMeshes.get('Front');if(oldNeck)oldNeck.visible=false;}
+ if(product.id==='tshirt')finishTshirtPreview(tshirtZoneMeshes,tshirtInteriorMeshes,THREE,zoneState('Collar').background||'#FFFFFF');
  sourceMesh.parent.add(group);tshirtZoneGroup=group;sourceMesh.visible=false;return true;
 }
 // @mapping-end splitTshirtGeometry
@@ -1241,6 +1315,11 @@ function splitTshirtGeometry(sourceMesh){
 function splitFleeceHoodieGeometry(sourceMesh){
  const geometry=sourceMesh.geometry;if(!geometry?.getAttribute('position')||!sourceMesh.parent)return false;
  if(!geometry.getAttribute('normal'))geometry.computeVertexNormals();
+ const fitted=buildFleecePreview(sourceMesh,fleeceHoodieZoneMeshes,THREE);
+ if(fitted){
+  sourceMesh.parent.add(fitted);fleeceHoodieZoneGroup=fitted;sourceMesh.visible=false;
+  garment.updateMatrixWorld(true);return true;
+ }
  const pos=geometry.getAttribute('position'),normal=geometry.getAttribute('normal'),index=geometry.index;
  const buffers=hoodiePanelNames.map(()=>({P:[],N:[]}));
  const count=index?index.count:pos.count;
@@ -1281,6 +1360,18 @@ function updateFleeceHoodieZoneColors(){
 function rebuildFleeceHoodiePreview(){
  if(product.id!=='fleece-hoodie'||!fleeceHoodieZoneMeshes.size)return false;
  clearDecals();updateFleeceHoodieZoneColors();garment.updateMatrixWorld(true);
+ const front=fleeceHoodieZoneMeshes.get('Front');
+ if(front?.userData?.fleeceSurface){
+  for(const zone of product.zones){
+   const state=zoneState(zone,true),mesh=fleeceHoodieZoneMeshes.get(zone);
+   const batches=hoodieArtworkBatches(zone,state.layers||[]);
+   const draw=batch=>makeCleanZoneArtworkCanvas(zone,1600,{
+    layerFilter:layer=>batch.layers.includes(layer),imageFrame:layer=>hoodieSplashPreviewFrame(zone,layer)
+   });
+   paintFleecePanel(THREE,mesh,zone,batches,draw,state.background||'#FFFFFF',renderer.capabilities.getMaxAnisotropy(),decalGroup);
+  }
+  return true;
+ }
  product.zones.forEach(zone=>{
   const z=zoneState(zone,true);if(!z?.layers?.some(l=>l.visible!==false))return;
   const target=fleeceHoodieZoneMeshes.get(zone);if(!target)return;
@@ -1354,7 +1445,7 @@ function makeShirtPreviewArtwork(zone,maxSide,options={}){
   textStyle:longPoloCollar?layer=>({...layer,scale:(layer.scale||1)*1.5,bold:true,weight:layer.bold===false?700:900,
    ...(!Number(layer.strokeWidth)?{strokeWidth:layer.bold===false?.45:.8,strokeColor:layer.color||'#111111'}:{})}):options.textStyle,
   imageFrame:(layer,b)=>shirtSplashPreviewFrame(product.id,zone,layer,b)};
- const shiftedBack=product.id==='short-sleeve-polo'&&zone==='Back'&&zoneState(zone,true).layers.some(layer=>layer.visible!==false&&(layer.teamMemberBackground||isShirtSplash(product.id,zone,layer)||isCutlineBottomArtwork(layer)));
+ const shiftedBack=!!options.poloBase||product.id==='short-sleeve-polo'&&zone==='Back'&&zoneState(zone,true).layers.some(layer=>layer.visible!==false&&(layer.teamMemberBackground||isShirtSplash(product.id,zone,layer)||isCutlineBottomArtwork(layer)));
  if(!shiftedBack)return makeCleanZoneArtworkCanvas(zone,maxSide,settings);
  // Preserve the approved back shift for every other layer. The water alone
  // reaches the hem, and is composited in its original stacking position.
@@ -1364,7 +1455,7 @@ function makeShirtPreviewArtwork(zone,maxSide,options={}){
  const batches=[];
  for(const layer of layers){
   if(layer.visible===false)continue;
-  const splash=(layer.teamMemberBackground||isShirtSplash(product.id,zone,layer)||isCutlineBottomArtwork(layer)),last=batches.at(-1);
+  const splash=(layer===options.poloBase||layer.teamMemberBackground||isShirtSplash(product.id,zone,layer)||isCutlineBottomArtwork(layer)),last=batches.at(-1);
   if(last&&last.splash===splash)last.layers.push(layer);else batches.push({splash,layers:[layer]});
  }
  for(const batch of batches){
@@ -1390,7 +1481,9 @@ function updateTshirtZoneTextures(){
     return;
   }
   const accurateTshirtBody=product.id==='tshirt'&&(zone==='Front'||zone==='Back');
-  if(accurateTshirtBody||product.id==='long-sleeve-tshirt'&&(zone==='Front'||zone==='Back')){
+  // The fitted indexed long-sleeve panels already contain the complete
+  // surface UVs. Only the fallback uses the original planar projection.
+  if(accurateTshirtBody||product.id==='long-sleeve-tshirt'&&!mesh.userData.longSleeveSurface&&(zone==='Front'||zone==='Back')){
     const rec=ensureTemplateImage(zone);
     if(rec?.maskCanvas&&rec.bounds&&mesh.userData.patternMask!==rec.maskCanvas){
       const mask=rec.maskCanvas.getContext('2d').getImageData(0,0,rec.maskCanvas.width,rec.maskCanvas.height);
@@ -1399,6 +1492,7 @@ function updateTshirtZoneTextures(){
       if(accurateTshirtBody){
         // Match the actual 2D neckline and hem without changing the side wrap.
         for(let i=1;i<uv.length;i+=2)uv[i]=mapped[i];
+        if(zone==='Front')mapFrontShoulders(mesh.geometry,mapped);
       }else uv.set(mapped);
       mesh.geometry.getAttribute('uv').needsUpdate=true;
       mesh.userData.patternMask=rec.maskCanvas;
@@ -1407,13 +1501,15 @@ function updateTshirtZoneTextures(){
   disposeZoneTexture(mesh);
   // Both T-shirt body panels now use the pattern neckline/hem frame.
   // All layers share that geometry mapping, without foreground-only offsets.
+  const poloBase=product.id==='short-sleeve-polo'&&zone==='Back'&&mesh.userData.shortPoloSurface
+    ?poloBackBase(state.layers,zoneDesignAspect(zone),hasOpaqueImageEdges):null;
   const artwork=product.id==='long-sleeve-tshirt'
     ?makeLongSleeveTshirtArtworkCanvas(zone,textureMax,true)
-    :makeShirtPreviewArtwork(zone,textureMax),canvas=document.createElement('canvas');
+    :makeShirtPreviewArtwork(zone,textureMax,poloBase?{poloBase}:undefined),canvas=document.createElement('canvas');
   canvas.width=artwork.width;canvas.height=artwork.height;
   const paint=canvas.getContext('2d');paint.fillStyle=zoneState(zone,true).background||'#FFFFFF';paint.fillRect(0,0,canvas.width,canvas.height);
   const artworkY=product.id==='short-sleeve-polo'&&zone==='Back'?-canvas.height*.08:0;
-  const splashBack=product.id==='short-sleeve-polo'&&zone==='Back'&&state.layers.some(layer=>layer.visible!==false&&(layer.teamMemberBackground||isShirtSplash(product.id,zone,layer)||isCutlineBottomArtwork(layer)));
+  const splashBack=!!poloBase||product.id==='short-sleeve-polo'&&zone==='Back'&&state.layers.some(layer=>layer.visible!==false&&(layer.teamMemberBackground||isShirtSplash(product.id,zone,layer)||isCutlineBottomArtwork(layer)));
   paint.drawImage(artwork,0,splashBack?0:artworkY);
   const interior=tshirtInteriorMeshes.get(zone);
   if(interior&&!interior.userData.neutralNeckInterior){
@@ -1443,16 +1539,23 @@ function rebuildDecals(){if(!garment||!decalGroup)return;clearDecals();const tar
 function rebuildJacketPreview(){
  clearDecals();garment.updateMatrixWorld(true);
  for(const [zone,target] of lightweightJacketZones){
-  // Keep the approved direct-surface Front mapping. The Back stays on the
-  // established projector so the splash does not shear across the folded side
-  // seam; render that projected artwork double-sided so folded rear faces do
-  // not disappear and expose a white wedge through the water.
-  if(zone==='Front'){
+  // Each fitted panel carries its own continuous surface UVs. Preserve the
+  // original projection fallback for any panel supplied without that fit.
+  if(target.userData.jacketSurface){
+   const state=zoneState(zone);
+   if(!state.layers.some(l=>l.visible!==false)){
+    target.material.map?.dispose();target.material.map=null;
+    target.material.color.set(state.background||'#FFFFFF');target.material.needsUpdate=true;
+    continue;
+   }
+  }
+  if(zone==='Front'||target.userData.jacketSurface){
    const state=zoneState(zone),artwork=makeCleanZoneArtworkCanvas(zone,1600,{imageFrame:layer=>jacketSplashPreviewFrame(zone,layer)});
    const canvas=document.createElement('canvas');canvas.width=artwork.width;canvas.height=artwork.height;
    const ctx=canvas.getContext('2d');ctx.fillStyle=state.background||'#FFFFFF';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(artwork,0,0);
    if(!target.geometry.getAttribute('uv'))setJacketPanelUvs(target,zone);
    const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=renderer.capabilities.getMaxAnisotropy();
+   if(target.userData.jacketSurface&&(zone.includes('Sleeve')||zone==='Hood'))texture.wrapS=THREE.RepeatWrapping;
    target.material.map?.dispose();target.material.map=texture;target.material.color.set('#FFFFFF');target.material.needsUpdate=true;
    continue;
   }
@@ -1476,13 +1579,21 @@ function rebuildJacketPreview(){
 function rebuildHoodMaskPreview(){
  clearDecals();
  for(const [zone,mesh] of hoodMaskPanels){
-  const textMap={flipX:zone.includes('Sleeve'),offsetY:zone==='Front'||zone==='Back'?-.13:0,imageFrame:(layer,b)=>shirtSplashPreviewFrame(product.id,zone,layer,b)};
-  const artwork=makeCleanZoneArtworkCanvas(zone,1600,textMap),canvas=document.createElement('canvas');
-  canvas.width=artwork.width;canvas.height=artwork.height;const ctx=canvas.getContext('2d');
-  ctx.fillStyle=zoneState(zone).background||'#FFFFFF';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(artwork,0,0);
-  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=renderer.capabilities.getMaxAnisotropy();
+  // The outside direction and height are set on the surface. Draw text and
+  // images in the same frame, preserving layer order on all six panels.
+  const artwork=makeCleanZoneArtworkCanvas(zone,1600,{
+   imageFrame:(layer,b)=>shirtSplashPreviewFrame(product.id,zone,layer,b)
+  });
+  const canvas=document.createElement('canvas');
+  canvas.width=artwork.width;canvas.height=artwork.height;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle=zoneState(zone).background||'#FFFFFF';
+  ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(artwork,0,0);
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=renderer.capabilities.getMaxAnisotropy();
   if(zone.includes('Sleeve')||zone==='Hood')texture.wrapS=THREE.RepeatWrapping;
-  mesh.material.map?.dispose();mesh.material.map=texture;mesh.material.color.set('#FFFFFF');mesh.material.needsUpdate=true;
+  disposeZoneTexture(mesh);mesh.material.map=texture;
+  mesh.material.color.set('#FFFFFF');mesh.material.needsUpdate=true;
  }
 }
 // @mapping-end rebuildHoodMaskPreview
@@ -1492,31 +1603,25 @@ function rebuildHoodedLongSleevePreview(){
  clearDecals();
  for(const [zone,mesh] of hoodedLongSleevePanels){
   disposeZoneTexture(mesh);
-  // The supplied sleeve geometry reverses its outside-facing U direction;
-  // mirror text only so the 2D reading direction is preserved on the garment.
-  const transform=hoodedLongSleeveArtworkTransform(zone);
-  const artwork=makeCleanZoneArtworkCanvas(zone,1600,{...transform,imageFrame:(layer,b)=>shirtSplashPreviewFrame(product.id,zone,layer,b),layerFilter:layer=>zone!=='Front'||layer.type!=='text'}),canvas=document.createElement('canvas');
+  // The corrected outside sleeve direction applies to images and text alike.
+  // Keep layer order on the fabric and let the cords occlude it naturally.
+  const artwork=makeCleanZoneArtworkCanvas(zone,1600,{
+   imageFrame:(layer,b)=>shirtSplashPreviewFrame(product.id,zone,layer,b)
+  });
+  const canvas=document.createElement('canvas');
   canvas.width=artwork.width;canvas.height=artwork.height;
-  const paint=canvas.getContext('2d');paint.fillStyle=zoneState(zone).background||'#FFFFFF';paint.fillRect(0,0,canvas.width,canvas.height);paint.drawImage(artwork,0,0);
-  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.flipY=true;texture.anisotropy=renderer.capabilities.getMaxAnisotropy();texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;texture.generateMipmaps=true;
+  const paint=canvas.getContext('2d');
+  paint.fillStyle=zoneState(zone).background||'#FFFFFF';
+  paint.fillRect(0,0,canvas.width,canvas.height);paint.drawImage(artwork,0,0);
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;texture.flipY=true;
+  texture.anisotropy=renderer.capabilities.getMaxAnisotropy();
+  texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;
+  texture.generateMipmaps=true;
   if(zone.includes('Sleeve')||zone==='Hood')texture.wrapS=THREE.RepeatWrapping;
-  texture.needsUpdate=true;mesh.material.map=texture;mesh.material.color.set('#ffffff');mesh.material.transparent=false;mesh.material.opacity=1;mesh.material.needsUpdate=true;
+  texture.needsUpdate=true;
+  mesh.material.map=texture;mesh.material.color.set('#ffffff');mesh.material.needsUpdate=true;
  }
-
- // Front text is its own conforming pass: it remains above the hood edge but
- // below the garment's untouched physical drawstrings.
- const front=hoodedLongSleevePanels.get('Front');
- const frontText=zoneState('Front').layers.some(layer=>layer.visible!==false&&layer.type==='text');
- if(front&&frontText){
-  garment.updateMatrixWorld(true);front.updateMatrixWorld(true);
-  const canvas=makeCleanZoneArtworkCanvas('Front',1600,{...hoodedLongSleeveArtworkTransform('Front'),layerFilter:layer=>layer.type==='text'});
-  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.flipY=true;texture.anisotropy=renderer.capabilities.getMaxAnisotropy();texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;texture.generateMipmaps=true;texture.needsUpdate=true;
-  const geometry=front.geometry.clone();
-  const material=new THREE.MeshBasicMaterial({map:texture,transparent:true,alphaTest:.01,depthTest:false,depthWrite:false,side:THREE.FrontSide,toneMapped:false});
-  const overlay=new THREE.Mesh(geometry,material);overlay.name='MQD_Hooded_Long_Front_Text';overlay.matrix.copy(front.matrixWorld);overlay.matrixAutoUpdate=false;overlay.renderOrder=20;decalGroup.add(overlay);
- }
- const strings=garment.getObjectByName('MQD_Hooded_Long_Drawstrings');
- if(strings){strings.material.transparent=true;strings.material.opacity=1;strings.material.depthTest=true;strings.material.depthWrite=false;strings.material.needsUpdate=true;strings.renderOrder=30;}
  return true;
 }
 // @mapping-end rebuildHoodedLongSleevePreview
@@ -1525,21 +1630,7 @@ function rebuildHoodedLongSleevePreview(){
 function rebuildHatPreview(){
  if(product.id!=='hat'||!hatZoneMeshes)return false;
  clearDecals();garment.updateMatrixWorld(true);
- for(const [zone,target] of hatZoneMeshes){
-  const state=zoneState(zone);
-  if(target.material?.color)target.material.color.set(state.background||'#FFFFFF');
-  target.material.needsUpdate=true;
-  if(!state.layers.some(l=>l.visible!==false))continue;
-  const canvas=makeCleanZoneArtworkCanvas(zone,1600),tex=new THREE.CanvasTexture(canvas);
-  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=renderer.capabilities.getMaxAnisotropy();tex.minFilter=THREE.LinearMipmapLinearFilter;tex.magFilter=THREE.LinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;
-  const q=hatProjection(target,zone);
-  try{
-   const geometry=new DecalGeometry(target,q.p,q.r,q.d);
-   const material=new THREE.MeshStandardMaterial({map:tex,transparent:true,depthTest:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,roughness:.82,metalness:0});
-   const artwork=new THREE.Mesh(geometry,material);artwork.renderOrder=10;decalGroup.add(artwork);
-  }catch(e){tex.dispose();console.error('Hat artwork projection failed',zone,e);}
- }
- return true;
+ return paintHat(hatZoneMeshes,THREE,zoneState,makeCleanZoneArtworkCanvas,renderer.capabilities.getMaxAnisotropy());
 }
 // @mapping-end rebuildHatPreview
 
@@ -1573,6 +1664,7 @@ function rebuildMaskPreview(){
 function rebuildGarmentPreview(){
  if(!previewPaneVisible()){mobilePreviewDirty=true;return;}
  mobilePreviewDirty=false;
+ paintDrawstrings(product.id,garment,stateFor().drawstringColor);
  if(product.id==='sweat-pants'&&sweatPanels){clearDecals();for(const [zone,mesh] of sweatPanels.panels){disposeZoneTexture(mesh);const canvas=makeCleanZoneDesignCanvas(zone,1600),tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=renderer.capabilities.getMaxAnisotropy();mesh.material.map=tex;mesh.material.needsUpdate=true;}return;}if(product.id==='mask'&&maskSurface){rebuildMaskPreview();return;}if(product.id==='hood-mask-shirt'&&hoodMaskPanels){rebuildHoodMaskPreview();return;}if(product.id==='hooded-long-sleeve'&&hoodedLongSleevePanels){rebuildHoodedLongSleevePreview();return;}if(product.id==='lightweight-jacket'&&lightweightJacketZones){rebuildJacketPreview();return;}if(product.id==='hat'&&hatZoneMeshes){rebuildHatPreview();return;}if(product.id==='shorts'&&shortsPanelMeshes?.size){rebuildShortsPreview();return;}if(['tshirt','long-sleeve-tshirt','short-sleeve-polo','long-sleeve-polo'].includes(product.id)&&tshirtZoneMeshes.size){clearDecals();updateTshirtZoneTextures();return;}if(product.id==='fleece-hoodie'&&fleeceHoodieZoneMeshes.size){rebuildFleeceHoodiePreview();return;}rebuildDecals();}
 // @mapping-end rebuildGarmentPreview
 
@@ -1582,7 +1674,7 @@ function loadGarment(){const loadVersion=++garmentLoadVersion;window.dispatchEve
  tshirtZoneMeshes.clear();tshirtInteriorMeshes.clear();tshirtZoneGroup=null;
  scene.remove(garment);garment.traverse(o=>{o.geometry?.dispose();const materials=Array.isArray(o.material)?o.material:[o.material];materials.filter(Boolean).forEach(m=>m.dispose?.());});garment=null;
  console.error(error);window.dispatchEvent(new CustomEvent('mqd:garment-error',{detail:{productId:product.id,loadVersion,message:error.message}}));return;
-}}if(product.id==='fleece-hoodie'){const source=findPrimaryMesh(garment);if(source)splitFleeceHoodieGeometry(source);}if(product.id==='mask'){const source=findPrimaryMesh(garment);if(source)maskSurface=createMaskSurface(source,THREE);}if(product.id==='hood-mask-shirt'){const source=findPrimaryMesh(garment);if(source)hoodMaskPanels=createHoodMaskPanels(source);}if(product.id==='hooded-long-sleeve'){const source=findPrimaryMesh(garment);if(source)hoodedLongSleevePanels=createHoodedLongSleevePanels(source);}if(product.id==='lightweight-jacket'){const source=findPrimaryMesh(garment);if(source)lightweightJacketZones=createJacketZones(source);}if(product.id==='hat'){const source=findPrimaryMesh(garment);if(source)hatZoneMeshes=createHatZones(source);}if(product.id==='sweat-pants'){const source=findPrimaryMesh(garment);if(source){sweatPanels=createSweatPanels(source,THREE);for(const [zone,mesh] of sweatPanels.panels)sweatTemplates.set(zone,sweatTemplate(mesh,sweatPanels.bounds));drawEditor();}}if(product.id==='shorts'){const source=findPrimaryMesh(garment);if(source)shortsPanelMeshes=createShortsPanels(source);}rebuildGarmentPreview();window.dispatchEvent(new CustomEvent('mqd:garment-ready',{detail:{productId:product.id,loadVersion}}));},undefined,error=>{console.error(error);window.dispatchEvent(new CustomEvent('mqd:garment-error',{detail:{productId:product.id,loadVersion,message:error?.message||String(error)}}));});}
+}}if(product.id==='fleece-hoodie'){const source=findPrimaryMesh(garment);if(source)splitFleeceHoodieGeometry(source);}if(product.id==='mask'){const source=findPrimaryMesh(garment);if(source)maskSurface=finishFaceMask(source,THREE);}if(product.id==='hood-mask-shirt'){const source=findPrimaryMesh(garment);if(source)hoodMaskPanels=fitHoodMaskShirt(source,THREE);}if(product.id==='hooded-long-sleeve'){const source=findPrimaryMesh(garment);if(source)hoodedLongSleevePanels=fitHoodedShirt(source,THREE);}if(product.id==='lightweight-jacket'){const source=findPrimaryMesh(garment);if(source)lightweightJacketZones=createFittedJacket(source,THREE);}if(product.id==='hat'){const source=findPrimaryMesh(garment);if(source)hatZoneMeshes=finishHat(source,THREE);}if(product.id==='sweat-pants'){const source=findPrimaryMesh(garment);if(source){sweatPanels=createSweatPanels(source,THREE);for(const [zone,mesh] of sweatPanels.panels)sweatTemplates.set(zone,sweatTemplate(mesh,sweatPanels.bounds));finishSweatpants(source,sweatPanels,THREE);drawEditor();}}if(product.id==='shorts'){const source=findPrimaryMesh(garment);if(source)shortsPanelMeshes=fitShorts(source,THREE);}rebuildGarmentPreview();window.dispatchEvent(new CustomEvent('mqd:garment-ready',{detail:{productId:product.id,loadVersion}}));},undefined,error=>{console.error(error);window.dispatchEvent(new CustomEvent('mqd:garment-error',{detail:{productId:product.id,loadVersion,message:error?.message||String(error)}}));});}
 // @mapping-end loadGarment
 
 // @mapping-begin duplicateLayerIntoZone

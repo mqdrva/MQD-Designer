@@ -50,7 +50,7 @@ export function syncGarmentMapping(root=projectRoot,{check=false}={}){
   if(!/v20\/editor\.js(?:\?[^"']*)?["']/.test(index)||!/v20\/print-shop\.js(?:\?[^"']*)?["']/.test(shop)||!/'\.\/shop-editor\.js(?:\?[^']*)?'/.test(loader))throw new Error('Designer entry points are missing.');
   outputs.set('index.html',index.replace(/(v20\/editor\.js)(?:\?[^"']*)?(?=["'])/g,'$1?v='+version));
   outputs.set('shop-3d.html',shop.replace(/(v20\/print-shop\.js)(?:\?[^"']*)?(?=["'])/g,'$1?v='+version));
-  outputs.set('team-3d.html',team.replace(/(v20\/print-shop\.js)(?:\?[^"']*)?(?=["'])/g,'$1?v='+version));
+  outputs.set('team-3d.html',team.replace(/(v20\/(?:print-shop|shop-editor)\.js)(?:\?[^"']*)?(?=["'])/g,'$1?v='+version));
   outputs.set('v20/print-shop.js',loader.replace(/'\.\/shop-editor\.js(?:\?[^']*)?'/g,"'./shop-editor.js?v="+version+"'"));
   const changed=[...outputs].filter(([file,text])=>fs.readFileSync(path.join(root,file),'utf8')!==text);
   if(check&&changed.length)throw new Error('Generated mapping is stale: '+changed.map(([file])=>file).join(', ')+'. Run npm run build:mappings.');
