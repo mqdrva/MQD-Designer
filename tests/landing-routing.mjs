@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {homeShareHTML} from '../scripts/build-home-share.mjs';
 const source=fs.readFileSync('v20/landing-entry.js','utf8');
 for(const [search,hash,expected] of [
  ['', '', null],['?utm_source=facebook','',null],['','#products',null],
@@ -16,7 +17,9 @@ assert(config.routes.some(r=>r.src==='/'&&r.dest==='/custom-apparel.html'));
 const landing=fs.readFileSync('custom-apparel.html','utf8');
 assert(landing.includes('href="/index.html">Start Designing</a>'));
 assert(landing.includes('No account needed to start'));
-const firstRoute=path=>config.routes.find(route=>route.src&&!route.continue&&new RegExp('^'+route.src+'$').test(path));
+const firstRoute=(path,query=new URLSearchParams())=>config.routes.find(route=>
+ route.src&&!route.continue&&new RegExp('^'+route.src+'$').test(path)
+ &&!route.missing?.some(rule=>rule.type==='query'&&query.has(rule.key)));
 for(const [path,destination] of [
  ['/teams','/team-setup.html'],['/teams/','/team-setup.html'],
  ['/print-shops','/print-shops.html'],['/print-shops/','/print-shops.html']
@@ -38,7 +41,22 @@ for(const path of ['/teams/moparkings','/teams/moparkings/3d','/teams/luvnoone/3
  assert.equal(firstRoute(path),undefined,`${path} must retain its existing designer route`);
 }
 assert.equal(firstRoute('/lno').headers.Location,'/teams/luvnoone/3d');
-assert.equal(firstRoute('/').dest,'/custom-apparel.html');
+assert.equal(firstRoute('/').dest,'/home-share.html');
+assert.equal(firstRoute('/',new URLSearchParams('utm_source=facebook')).dest,'/home-share.html');
+for(const key of ['product','design','template','templateVersion','mqdCapture','everydayPreview','openCart','owner','code']){
+ assert.equal(firstRoute('/',new URLSearchParams({[key]:'1',utm_source:'social'})).dest,'/custom-apparel.html');
+}
+const shared=homeShareHTML(landing);
+const stripImages=html=>html.replace(/<meta (?:property="og:image|name="twitter:image)[^>]*>\n?/g,'');
+assert.equal(stripImages(shared),stripImages(landing),'Only share image tags may change');
+assert.equal((shared.match(/property="og:image"/g)||[]).length,1);
+assert.equal((shared.match(/name="twitter:image"/g)||[]).length,1);
+const card=shared.match(/property="og:image" content="https:\/\/mymerchnow\.app\/([^"]+)"/)[1];
+assert.notEqual(card,'assets/brand-logo.png');
+assert(shared.includes(`name="twitter:image" content="https://mymerchnow.app/${card}"`));
+const bytes=fs.readFileSync(card);
+assert.equal(bytes.toString('ascii',1,4),'PNG');
+assert.deepEqual([bytes.readUInt32BE(16),bytes.readUInt32BE(20)],[1200,630]);
 assert(config.rewrites.some(r=>r.source==='/teams/:team/3d'&&r.destination==='/team-3d.html'));
 assert(config.rewrites.some(r=>r.source==='/shops/:shop'&&r.destination==='/shop-2d.html'));
 console.log('PASS: landing route, CTA, campaign links, auth, cart, owner, production captures and AI returns.');
