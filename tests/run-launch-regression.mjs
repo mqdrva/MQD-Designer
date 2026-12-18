@@ -110,7 +110,22 @@ const tests=[
   ['long-sleeve-polo-reference.mjs',modelPaths.get('long-sleeve-polo')],
   ['long-sleeve-zones.mjs',modelPaths.get('long-sleeve-tshirt')],
   ['shorts-panels.mjs',modelPaths.get('shorts'),threePath],
-  ['sweat-pants-panels.mjs',modelPaths.get('sweat-pants'),threePath]
+  ['sweat-pants-panels.mjs',modelPaths.get('sweat-pants'),threePath],
+  ['garment-viewport.mjs'],
+  ['tshirt-preview-surface.mjs',modelPaths.get('tshirt')],
+  ['long-sleeve-preview-surface.mjs',modelPaths.get('long-sleeve-tshirt')],
+  ['short-polo-preview-surface.mjs',modelPaths.get('short-sleeve-polo')],
+  ['long-polo-preview-surface.mjs',modelPaths.get('long-sleeve-polo')],
+  ['fleece-hoodie-preview-surface.mjs',modelPaths.get('fleece-hoodie')],
+  ['lightweight-jacket-preview-surface.mjs',modelPaths.get('lightweight-jacket')],
+  ['hooded-long-sleeve-surface.mjs',modelPaths.get('hooded-long-sleeve')],
+  ['hood-mask-surface.mjs',modelPaths.get('hood-mask-shirt')],
+  ['shorts-surface.mjs',modelPaths.get('shorts')],
+  ['sweat-pants-surface.mjs',modelPaths.get('sweat-pants')],
+  ['face-mask-surface.mjs',modelPaths.get('mask')],
+  ['hat-surface.mjs',modelPaths.get('hat')],
+  ['drawstrings.mjs'],
+  ['hat-storefront-surface.mjs']
 ];
 
 function run([name,...args]){

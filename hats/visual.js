@@ -46,15 +46,13 @@ function makeCanvas(width, height) {
   return canvas;
 }
 
-function samplePixels() {
-  const canvas = makeCanvas(480, 178);
-  const ctx = canvas.getContext('2d');
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#f2cc8f';
-  ctx.font = '900 65px system-ui, sans-serif';
-  ctx.fillText('NORTHSTAR', 240, 88, 456);
-  ctx.fillStyle = '#a8c4a9';
-  ctx.fillRect(145, 110, 190, 17);
+// Both the sample and a customer upload use the same placement and stitch
+// pipeline. Only user-selected files can be included in quote requests.
+function artworkPixels(image) {
+  const scale = Math.min(1, 512 / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = makeCanvas(Math.max(1, Math.round(image.naturalWidth * scale)), Math.max(1, Math.round(image.naturalHeight * scale)));
+  const ctx = canvas.getContext('2d', {willReadFrequently: true});
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
@@ -82,13 +80,29 @@ function updateArtwork(pixels, keepMachineFile = false) {
   draw();
 }
 
-function useSample() {
-  selectionId++;
+async function useSample() {
+  const id = ++selectionId;
   sourceArtworkFile = undefined;
   $('upload').value = '';
-  $('art-status').dataset.filename = 'Sample logo · PNG, JPG, or WebP up to 8 MB';
-  setGuide(true);
-  updateArtwork(samplePixels());
+  clearMachineFile();
+  const revision = machineRevision;
+  const status = $('art-status');
+  status.textContent = 'Loading MQD logo…';
+  const logo = $('mqd-logo');
+  try {
+    if (!logo.complete || !logo.naturalWidth) await logo.decode();
+    if (id !== selectionId || revision !== machineRevision) return;
+    const pixels = artworkPixels(logo);
+    status.dataset.filename = 'MQD sample logo · PNG, JPG, or WebP up to 8 MB';
+    if (Math.abs(state.angle) > 65) setAngle(0);
+    updateArtwork(pixels, true);
+  } catch {
+    if (id !== selectionId || revision !== machineRevision) return;
+    artwork = null;
+    state.artRevision++;
+    status.textContent = 'MQD logo could not load. Try again or upload your own logo.';
+    draw();
+  }
 }
 
 function logoPlacement() {
@@ -343,6 +357,7 @@ function setAngle(angle) {
 for (const button of angles) button.addEventListener('click', () => setAngle(Number(button.dataset.angle)));
 $('stitch-detail').addEventListener('click', event => {
   state.detail = !state.detail;
+  if (state.detail && Math.abs(state.angle)>65) setAngle(0);
   event.currentTarget.setAttribute('aria-pressed', String(state.detail));
   draw();
 });
@@ -474,15 +489,12 @@ $('upload').addEventListener('change', async event => {
     image.src = url;
     await image.decode();
     if (id !== selectionId) return;
-    const scale = Math.min(1, 512 / Math.max(image.naturalWidth, image.naturalHeight));
-    const canvas = makeCanvas(Math.max(1, Math.round(image.naturalWidth * scale)), Math.max(1, Math.round(image.naturalHeight * scale)));
-    const ctx = canvas.getContext('2d', {willReadFrequently: true});
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const pixels = artworkPixels(image);
     sourceArtworkFile = file;
     $('art-status').dataset.filename = file.name;
     setGuide(false);
     const keepFile = Boolean(pendingMachineFile && pendingMachineFile === machineFile);
-    updateArtwork(ctx.getImageData(0, 0, canvas.width, canvas.height), keepFile);
+    updateArtwork(pixels, keepFile);
     if (keepFile) {
       const fittedSize = state.scale === 1 ? fitEmbroideryFile(artwork?.art, machineFile.design) : null;
       if (fittedSize && !matchingMachineCount()) setSize(fittedSize);
@@ -519,7 +531,8 @@ export function hatRequestDesign() {
 export async function captureHatPreview() {
   if (!artwork) return null;
   try {
-    renderHat({...state, showGuide:false});
+    // Keep the artwork in the quote even after turning to inspect the mesh back.
+    renderHat({...state, angle:Math.abs(state.angle)>65?0:state.angle, showGuide:false});
     const canvas = view?.canvas ?? mockup;
     const scale = Math.min(1, 720 / Math.max(canvas.width, canvas.height));
     const copy = makeCanvas(Math.max(1, Math.round(canvas.width * scale)), Math.max(1, Math.round(canvas.height * scale)));
@@ -558,7 +571,7 @@ load3dButton.addEventListener('click', async () => {
   load3dButton.disabled = true;
   $('view-status').textContent = 'Loading 3D hat…';
   try {
-    const {loadHatView} = await import('./visual-hat.js?v=patch-shape1');
+    const {loadHatView} = await import('./visual-hat.js?v=fitted-cap-1');
     view = await loadHatView($('stage'), {setAngle, getAngle: () => state.angle, draw});
     mockup.hidden = true;
     load3dButton.hidden = true;

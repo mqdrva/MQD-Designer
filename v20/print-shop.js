@@ -313,7 +313,7 @@ try {
   }
   window.MQDTeamStartup?.stage('Loading your garment preview…');window.MQDPrintShop=shop;window.MQDShopConnect=connectShopEveryday;mount();mountGarmentDraftLinks();
   if(engine==='2d')await import('./shop-everyday.js');
-  else {await import('./shop-editor.js?v=mapping-eaa0dfa370d8174d');await import('./mobile-workspace.js');if(teamMaster){window.MQDTeamStartup?.stage('Placing your team artwork and names…');await mountTeamMember(teamMaster);}else if(teamService)await(await import('./team-color-presets.js')).mountTeamColorPresets();refresh();$('productSelect').addEventListener('change',()=>setTimeout(refresh,0));}
+  else {await import('./shop-editor.js?v=mapping-632510f1f9b9f43b');await import('./mobile-workspace.js');if(teamMaster){window.MQDTeamStartup?.stage('Placing your team artwork and names…');await mountTeamMember(teamMaster);}else if(teamService)await(await import('./team-color-presets.js')).mountTeamColorPresets();refresh();$('productSelect').addEventListener('change',()=>setTimeout(refresh,0));}
   if(setupPreview&&!memberPreview&&new URLSearchParams(location.search).get('ownerWorkspace'))await(await import('./owner-workspace-editor.js')).mountOwnerWorkspaceEditor(new URLSearchParams(location.search).get('ownerWorkspace'),{workspace:ownerWorkspaceData,loadPackage});
   if(designSharing?.sharingRequested)await designSharing.mountSharedShopDesign({loadPackage});
   if(designSharing?.shopOwnerRequested){await designSharing.mountShopOwnerDesign({shop,engine,loadPackage,buildPackage});document.querySelector('.shop-request').hidden=true;}

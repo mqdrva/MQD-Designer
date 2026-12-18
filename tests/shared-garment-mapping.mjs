@@ -27,7 +27,8 @@ try{
   for(const host of ['editor.js','shop-editor.js'])assert(fs.readFileSync(path.join(temp,'v20',host),'utf8').includes("const MQD_TSHIRT_ZONE_CALIBRATION='test-next-approved-mapping';"));
   assert(fs.readFileSync(path.join(temp,'index.html'),'utf8').includes(update.version));
   assert(fs.readFileSync(path.join(temp,'shop-3d.html'),'utf8').includes(update.version));
-  assert(fs.readFileSync(path.join(temp,'team-3d.html'),'utf8').includes(update.version));
+  const teamEntry=fs.readFileSync(path.join(temp,'team-3d.html'),'utf8');
+  for(const file of ['print-shop','shop-editor'])assert(teamEntry.includes('/v20/'+file+'.js?v='+update.version));
   assert(fs.readFileSync(path.join(temp,'v20/print-shop.js'),'utf8').includes(update.version));
   // Host policy remains local: release composition must not erase fixed-logo
   // drawing hooks, business state, controls or custom prices.
