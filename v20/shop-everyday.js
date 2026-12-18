@@ -1,3 +1,5 @@
+import {garmentStudio} from './studio/garment.js';
+import {studioEnabled,clearStudio} from './studio/studio.js';
 import {garmentLogo,shop2dViews} from './print-shop-contract.js';
 import { installArtworkPinch } from './artwork-pinch.js';
 import {shopColors,shopSizes,garmentLabel} from './shop-garments.js';
@@ -61,6 +63,7 @@ function controls() {
   for(const button of document.querySelectorAll('#views button'))button.hidden=['everyday-polo','shop-hat'].includes(draft.product)&&button.dataset.view!=='front';
   syncOptions();
   const art = draft.artwork[view], zone = zoneFor(draft, view), layer = selected(), item = layer?.data;
+  garmentStudio({draft,view,selected:layer,refresh:render,status,zone,colors:COLOR_PREVIEW,locked:busy});
   $('zoneLabel').textContent = `${zone.label} · Maximum ${zone.width} × ${zone.height} inches`;
   $('artName').textContent = layer ? `${layer.kind === 'text' ? 'Text: ' : ''}${layer.name}` : (view==='front'&&garmentLogo(window.MQDPrintShop,draft.product).mode==='fixed'?'Fixed business logo':'No print');
   $('artworkHeading').textContent = `${zone.label} artwork`;
@@ -159,7 +162,7 @@ const brandButton=document.createElement('button');brandButton.id='addBusinessLo
 const fixedNote=document.createElement('p');fixedNote.id='fixedBusinessLogo';fixedNote.textContent=(window.MQDPrintShop.organizationType==='team'?'Team':'Business')+' logo is fixed on the front. Add your artwork around it.';fixedNote.hidden=true;$('uploadArtwork').after(brandButton,fixedNote);
 brandButton.onclick=async()=>{if(busy)return;if(draft.artwork[view]?.file&&!confirm('Replace the current image in this view with the business logo? Your text stays.'))return;try{const blob=await(await fetch(window.MQDPrintShop.garmentLogo)).blob(),image=await readImage(blob);draft.artwork[view]={...draft.artwork[view],name:'business-logo.png',file:new File([blob],'business-logo.png',{type:blob.type}),placement:fitArtwork(image.width,image.height,zoneFor(draft,view))};selectedLayer='image';render();}catch(error){status(error.message);}};
 $('uploadArtwork').onclick = () => { if (!busy) $('upload').click(); };
-if ($('printMethod')) $('printMethod').onchange = () => { try { selection(); checkout.refresh(); status(`${PRINT_METHODS[draft.printMethod]} selected. The shop will confirm pricing and production.`); } catch (error) { status(error.message); } };
+if ($('printMethod')) $('printMethod').onchange = () => { try { selection(); render(); status(`${PRINT_METHODS[draft.printMethod]} selected. The shop will confirm pricing and production.`); } catch (error) { status(error.message); } };
 $('saveDraft').onclick = save;
 if ($('resetPhotos')) $('resetPhotos').onclick = () => { draft.photos = {}; status('Standard garment previews restored.'); render(); };
 for (const [id, photoMode] of [['upload', false], ['photo', true]]) $(id).onchange = async event => {
@@ -168,7 +171,7 @@ for (const [id, photoMode] of [['upload', false], ['photo', true]]) $(id).onchan
     const image = await readImage(file);
     if (draft.product !== targetProduct) throw new Error('Garment changed during upload. Please select the image again.');
     if (photoMode) draft.photos[key] = file;
-    else { draft.artwork[targetView] = { ...draft.artwork[targetView], name: file.name, file, placement: fitArtwork(image.width, image.height, zoneFor(draft, targetView)) }; selectedLayer = 'image'; }
+    else { draft.artwork[targetView] = { ...draft.artwork[targetView], studio:undefined,studioImage:undefined,studioKey:undefined,name: file.name, file, placement: fitArtwork(image.width, image.height, zoneFor(draft, targetView)) }; selectedLayer = 'image'; }
     status(photoMode ? 'Photo added. Guide calibration remains provisional.' : 'Original artwork retained. Adjust its print size and position.'); render();
   } catch (error) { status(error.message); }
   finally { event.target.value = ''; }
@@ -243,6 +246,7 @@ canvas.onkeydown = event => {
   event.preventDefault(); const p = layer.data.placement; layer.data.placement = (layer.kind === 'image' ? constrainImagePlacement : constrainPlacement)({ ...p, x:p.x+delta[0], y:p.y+delta[1] }, zoneFor(draft,view)); render();
 };
 $('downloadPreview').onclick = async () => {
+  if(studioEnabled(draft.printMethod)||Object.values(draft.artwork).some(a=>a?.studio))return;
   const button = $('downloadPreview'), snapshot = structuredClone(draft), selectedView = view;
   button.disabled = true;
   try {

@@ -1,3 +1,4 @@
+import { approvedStudio } from './mqd-studio.js';
 import { isOrderAccount } from './mqd-customer-identity.js';
 import { boundedFormData, validateGuestFiles, consumeBudget, UploadError } from './mqd-upload-guard.js';
 import { EVERYDAY_VIEWS, EVERYDAY_CATALOG, EVERYDAY_PRINT_METHODS, everydayPrintMethod, everydayRetailPricing, everydayQuote, everydayZone, validateEveryday, EverydayError } from './mqd-everyday.js';
@@ -96,8 +97,11 @@ export function everydayHandler({ createClient, env, testOnly = false }) {
       const originalHashes = {};
       for (let i = 0; i < files.length; i++) if (['original-source','upload-source'].includes(metadata[i].kind)) originalHashes[(metadata[i].kind === 'upload-source' ? 'upload:' : '') + metadata[i].zone] = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await files[i].arrayBuffer()))).map(x => x.toString(16).padStart(2,'0')).join('');
       const saved = { schemaVersion: 1, range: 'everyday', productionReady: false, product: { id: sheet.product, name: `${EVERYDAY_CATALOG[sheet.product].name} · ${quote.printMethodLabel}`, price: quote.unitCents / 100 }, quote, originalHashes, everyday: { schemaVersion: 1, range: 'everyday', product: sheet.product, blankStyle: EVERYDAY_CATALOG[sheet.product].blankStyle, color: sheet.color, size: sheet.size, quantity: sheet.quantity, printMethod: quote.printMethod, printMethodLabel: quote.printMethodLabel, units: 'inches', locations: Object.fromEntries(EVERYDAY_VIEWS.map(v => [v, sheet.locations[v].status === 'No print' ? { status: 'No print' } : { zone: v === 'front' && sheet.product === 'everyday-polo' ? 'Wearer left chest' : ({ front: 'Front', back: 'Back', left: 'Left sleeve', right: 'Right sleeve' })[v], bounds: everydayZone(sheet.product, sheet.size, v, everydayPrintMethod(sheet.printMethod)), filename: sheet.locations[v].filename, x: sheet.locations[v].x, y: sheet.locations[v].y, width: sheet.locations[v].width, height: sheet.locations[v].height, ...textMetadata(sheet, v) }])) }, orderOptions: [{ size: sheet.size, quantity: sheet.quantity }], totalQuantity: sheet.quantity };
+      const studio = await approvedStudio(form,supabase,'everyday');
+      if(studio) saved.studio=studio;
       const prior = check(await supabase.from('mqd_orders').select('id,order_number,status,user_id,guest_checkout_token_hash,is_test,design_json').eq('id', payload.submissionToken).maybeSingle());
       if (prior) {
+        if (prior.design_json?.studio?.fingerprint !== studio?.fingerprint) return json({error:'The approved print changed. Review the design again.'},409);
         if (prior.guest_checkout_token_hash !== guestHash || prior.user_id !== (account?.id || null) || prior.is_test !== sandbox) throw new EverydayError('This upload request belongs to another session.', 403);
         if (!['draft', 'submitted'].includes(prior.status)) throw new EverydayError('This upload is no longer available. Add the design again to create a new order.', 410);
         if (prior.design_json?.productionReady !== true) throw new EverydayError('This upload is still processing. Please retry shortly.', 409);

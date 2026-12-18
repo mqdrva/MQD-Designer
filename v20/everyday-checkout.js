@@ -1,4 +1,5 @@
-import { printArtwork } from './everyday-layers.js';
+import {studioPlan,approvePrint} from './studio/studio.js';
+import { printArtwork,drawText,loadTextFonts } from './everyday-layers.js';
 import { everydayClient } from './everyday-account.js';
 import { VIEWS, PRINT_METHODS, orderSheet } from './everyday-contract.js?v=20261216-placement';
 import { PRODUCTS, drawPreview, zoneFor } from './everyday-preview-renderer.js?v=20261216-placement';
@@ -50,12 +51,26 @@ export function draftQuote(draft, pricing) {
   return { baseCents, sizeCents, printCents, methodCents, printMethod, printMethodLabel: PRINT_METHODS[printMethod], unitCents: baseCents + sizeCents + printCents + methodCents, version: pricing.version, currency: 'usd', locations };
 }
 export function cartDestination(test = false) { return '/?everydayPreview=1&openCart=1' + (test ? '&mqdStripeTest=1' : ''); }
+// Preserve browser typography as a transparent text overlay. The client never
+// receives the screened layer, including while making text and image composites.
+async function lettering(art,view,bounds,makeCanvas){
+  await loadTextFonts(art)
+  const canvas=makeCanvas()
+  canvas.width=Math.round(bounds.width*300);canvas.height=Math.round(bounds.height*300)
+  const ctx=canvas.getContext('2d')
+  for(const text of art.texts){
+    const p=text.placement
+    drawText(ctx,text,{x:(p.x-bounds.x)*300,y:(p.y-bounds.y)*300,width:p.width*300,height:p.height*300})
+  }
+  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(new File([blob],view+'-print.png',{type:'image/png'})):reject(Error('The lettering could not be prepared.')),'image/png'))
+}
 export async function buildEverydaySubmission(draft, pricing, { makeCanvas = () => document.createElement('canvas'), render = drawPreview, test = false, submissionToken = crypto.randomUUID() } = {}) {
   if (!Object.values(draft.artwork).length) throw new Error('Upload artwork to at least one print area.');
   if (!Number.isInteger(draft.quantity) || draft.quantity < 1 || draft.quantity > 99) throw new Error('Each cart quantity must be from 1 to 99.');
   const sheet = orderSheet(draft); delete sheet.status;
   const quote = draftQuote(draft, pricing), form = new FormData();
   const payload = { schemaVersion: 1, submissionToken, range: 'everyday', product: { id: draft.product, name: PRODUCTS[draft.product].name }, quote, everyday: sheet, orderOptions: [{ size: draft.size, quantity: draft.quantity }], totalQuantity: draft.quantity, mqdSandboxTest: test };
+  const plan=studioPlan(draft); if(plan)payload.studio=plan;
   form.append('payload', JSON.stringify(payload));
   for (const view of VIEWS) {
     const canvas = makeCanvas(); canvas.width = 800; canvas.height = 900;
@@ -63,7 +78,7 @@ export async function buildEverydaySubmission(draft, pricing, { makeCanvas = () 
     const blob = await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('A garment preview could not export.')), 'image/png'));
     form.append('asset', blob, `${view}.png`); form.append('assetMeta', JSON.stringify({ zone: view, kind: 'mockup-view' }));
     const art = draft.artwork[view];
-    if (art) { const file = await printArtwork(art, view, { makeCanvas, zone:zoneFor(draft,view) }); form.append('asset', file, file.name || art.name); form.append('assetMeta', JSON.stringify({ zone: view, kind: 'original-source' })); if (file !== art.file && art.file) { form.append('asset', art.file, art.name); form.append('assetMeta', JSON.stringify({ zone: view, kind: 'upload-source' })); } }
+    if (art) { const file = plan?.views[view] && art.texts?.length ? await lettering(art,view,sheet.locations[view],makeCanvas) : await printArtwork(art, view, { makeCanvas, zone:zoneFor(draft,view) }); form.append('asset', file, file.name || art.name); form.append('assetMeta', JSON.stringify({ zone: view, kind: 'original-source' })); if (file !== art.file && art.file) { form.append('asset', art.file, art.name); form.append('assetMeta', JSON.stringify({ zone: view, kind: 'upload-source' })); } }
   }
   return { form, payload };
 }
@@ -71,7 +86,7 @@ export async function submissionFingerprint(draft, pricing, test = false) {
   const hex = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).map(x => x.toString(16).padStart(2,'0')).join('');
   const hashes = [];
   for (const view of VIEWS) if (draft.artwork[view]?.file) hashes.push([view, draft.artwork[view].placement, await hex(await draft.artwork[view].file.arrayBuffer())]);
-  return hex(new TextEncoder().encode(JSON.stringify([orderSheet(draft), draftQuote(draft,pricing), test, hashes])));
+  return hex(new TextEncoder().encode(JSON.stringify([orderSheet(draft),studioPlan(draft), draftQuote(draft,pricing), test, hashes])));
 }
 export function appendEverydayCart(storage, draft, result, test = false) {
   if (!/^MQD-[A-Z0-9]{6,20}$/.test(result?.orderNumber || '') || !Number.isSafeInteger(result?.quote?.unitCents) || result.quote.unitCents < 50 || result.test !== test) throw new Error('The order confirmation was incomplete. Please try again.');
@@ -188,7 +203,8 @@ export function connectEverydayCheckout({ getDraft, saveDraft, status, editingIm
       let pending;
       try { pending = JSON.parse(storage.getItem('mqd-everyday-pending') || '{}'); } catch { pending = {}; }
       if (pending.signature !== signature || !/^[0-9a-f-]{36}$/i.test(pending.token || '')) { pending = { signature, token: crypto.randomUUID() }; storage.setItem('mqd-everyday-pending', JSON.stringify(pending)); }
-      const { form } = await buildEverydaySubmission(snapshot, pricing, { test, submissionToken: pending.token }); form.append('guestToken', guestToken);
+      const { form,payload } = await buildEverydaySubmission(snapshot, pricing, { test, submissionToken: pending.token }); form.append('guestToken', guestToken);
+      if(payload.studio)await approvePrint(form);
       const headers = { apikey: PUBLISHABLE_KEY }; if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
       feedback('Saving your design and original files…');
       const response = await request(SUBMIT_URL, { method: 'POST', headers, body: form, signal: AbortSignal.timeout(180000) }), result = await response.json();

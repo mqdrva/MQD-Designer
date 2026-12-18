@@ -1,3 +1,4 @@
+import {previewBitmap} from './studio/garment.js';
 import { artworkLayers, drawText, loadTextFonts } from './everyday-layers.js';
 import { zoneFor } from './everyday-contract.js?v=20261216-placement';
 export { zoneFor };
@@ -46,7 +47,7 @@ export async function drawPreview(canvas, draft, view, { guides = false, draftLa
   const art = draft.artwork[view], items = artworkLayers(art), box = guideFor(draft, view);
   const [background, artwork] = await Promise.all([
     customPhoto ? bitmap(customPhoto) : modelImage(draft.product, view),
-    art?.file ? bitmap(art.file) : null,
+    art?.file ? previewBitmap(art,draft.printMethod,bitmap) : null,
     art?.texts?.length ? loadTextFonts(art) : null
   ]);
   // Do not touch shared surfaces until all asynchronous loads have finished.
@@ -75,7 +76,12 @@ export async function drawPreview(canvas, draft, view, { guides = false, draftLa
     layer.clearRect(0, 0, 800, 900);
     for (const item of items) {
       const p = item.data.placement, target = { x: box.x + p.x * box.scale, y: box.y + p.y * box.scale, width: p.width * box.scale, height: p.height * box.scale };
-      if (item.kind === 'image') layer.drawImage(artwork, target.x, target.y, target.width, target.height);
+      if (item.kind === 'image') {
+        if(art.studioImage && art.studio && ['dtf','dtg'].includes(draft.printMethod)){
+          const left=Math.max(target.x,box.x),top=Math.max(target.y,box.y);
+          layer.drawImage(artwork,left,top,Math.min(target.x+target.width,box.x+box.width)-left,Math.min(target.y+target.height,box.y+box.height)-top);
+        }else layer.drawImage(artwork, target.x, target.y, target.width, target.height);
+      }
       else drawText(layer, item.data, target);
     }
     if (!customPhoto) {

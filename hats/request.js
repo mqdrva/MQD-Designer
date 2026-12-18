@@ -1,3 +1,5 @@
+import {approvePrint} from '../v20/studio/studio.js';
+import {hatForm} from '../v20/studio/hat-form.js';
 import {captureHatPreview, hatRequestDesign} from './visual.js?v=fitted-cap-2';
 import {hatQuote} from './quote-api.js';
 
@@ -24,6 +26,12 @@ form.addEventListener('submit',async event=>{
     data.set('artwork',artwork);
     if (machine) data.set('machine',machine);
     if (previousRequest.preview) data.set('preview',previousRequest.preview,'hat-preview.jpg');
+    if(design.studio){
+      const guest=crypto.randomUUID()
+      const proof=hatForm(previousRequest.id,design,artwork,guest)
+      await approvePrint(proof,'Approve & request quote')
+      data.set('studioGuest',guest);data.set('studioApproval',proof.get('studioApproval'))
+    }
     const {reference} = await hatQuote('submit',{form:data});
     status.textContent = 'Request received. Your reference is ' + reference + '. We’ll follow up by email.';
     form.reset();

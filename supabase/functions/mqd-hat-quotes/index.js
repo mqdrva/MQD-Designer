@@ -1,3 +1,5 @@
+import {hatForm} from '../../../v20/studio/hat-form.js';
+import {approvedStudio,ownerHatFiles} from '../_shared/mqd-studio.js';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.95.0';
 import {boundedFormData, consumeBudget} from '../_shared/mqd-upload-guard.js';
 import {hasAdminMfa} from '../_shared/mqd-admin-security.js';
@@ -85,6 +87,14 @@ async function submit(db, req) {
   const logoDigest = await hash(await logo.file.arrayBuffer());
   const machineBytes = machine ? new Uint8Array(await machine.file.arrayBuffer()) : null;
   const machineDigest = machineBytes ? await hash(machineBytes) : null;
+  const design=JSON.parse(form.get('design'))
+  if(design.studio||form.has('studioApproval')){
+    if(!design.studio||data.design.finish!=='dtf')throw new QuoteError('Review this DTF print again.',409)
+    const proof=hatForm(data.id,design,logo.file,form.get('studioGuest'))
+    proof.set('studioApproval',form.get('studioApproval'))
+    try{data.design.studio=await approvedStudio(proof,db,'hats')}
+    catch{throw new QuoteError('Your hat print changed. Review it again.',409)}
+  }
   const identity = [data, logo.name, logoDigest, machine?.name, machineDigest];
   if (preview) identity.push(await hash(await preview.file.arrayBuffer()));
   const digest = await hash(JSON.stringify(identity));
@@ -204,6 +214,7 @@ async function expireSession(db, row) {
 async function approve(db, row, form) {
   const details = quoteEdits(form);
   const proof = await artwork(form.get('proof'));
+  if(row.request?.studio && proof)throw new QuoteError('The customer approved this print. A replacement requires a new proof.',409);
   return withLock(db, row, async locked => {
     if (locked.paid_at) throw new QuoteError('This quote has already been paid.', 409);
     const proofPath = proof ? locked.id + '/proof-' + await hash(await proof.file.arrayBuffer()) + '.' + proof.ext :
@@ -325,6 +336,7 @@ export async function handler(req) {
       }))});
     }
     const id = new URL(req.url).searchParams.get('id') || '';
+    if(action==='owner-print')return json({files:await ownerHatFiles(await getRow(db,'id',id),db)})
     if (action === 'owner-detail') return json(await ownerDetail(db,id));
     if (action === 'owner-approve') {
       const row = await getRow(db,'id',id);

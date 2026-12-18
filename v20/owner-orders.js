@@ -1,3 +1,4 @@
+import {approvedFiles, studioZip} from './studio/owner.js';
 import {accessoryProductionZip} from './accessory-production.js?v=metal1';
 import {renderTransferMeasurements,transferProductionZip} from './transfer-production-package.js?v=custom-sublimation';
 import {makeGameProductionPackage} from '/shirt-games/production.js';
@@ -88,6 +89,19 @@ function metadataButton(label,filename,data){const button=document.createElement
 function renderAssets(detail){
   const host=$('assetGroups');host.innerHTML='';const assets=detail.assets||[],zoneFiles=assets.filter(a=>a.layer_type==='zone'),artwork=assets.filter(a=>a.layer_type==='image'),textAssets=assets.filter(a=>a.layer_type==='text');
   $('zoneFallback').classList.toggle('hidden',isEverydayOrder(detail)||['accessories','transfers'].includes(detail.order?.design_json?.range)||zoneFiles.length>0);
+  if(detail.order.design_json?.studio){
+    const heading=document.createElement('h4');heading.textContent='MQD Studio · Approved print files';host.append(heading);
+    for(const file of detail.order.design_json.studio.files){
+      const b=document.createElement('button');b.type='button';b.className='file-button';
+      b.textContent=file.zone+' · '+file.width+' × '+file.height+' · PNG';
+      b.onclick=async()=>{b.disabled=true;try{
+        const [entry]=await approvedFiles(detail.order,request,fetchBlob,file.zone);
+        downloadBlob(safePart(detail.order.order_number)+'-'+entry.name,entry.data);
+      }catch(error){b.textContent=error.message}finally{b.disabled=false}};
+      host.append(b)
+    }
+    return;
+  }
   const addGroup=(title,rows)=>{if(!rows.length)return;const group=document.createElement('section');group.className='asset-group';const h=document.createElement('h4');h.textContent=title;const list=document.createElement('div');list.className='asset-list';for(const asset of rows){const row=document.createElement('div');row.className='asset-row';const label=document.createElement('span');label.textContent=`${asset.zone_name}${asset.original_filename?' · '+asset.original_filename:''}`;row.appendChild(label);if(asset.download_url){const a=document.createElement('a');a.href=asset.download_url;a.target='_blank';a.rel='noopener';a.textContent='Download';row.appendChild(a);}else{row.appendChild(metadataButton('Download JSON',`${safePart(asset.zone_name)}-${safePart(asset.layer_id||asset.layer_type)}.json`,asset.metadata||asset));}list.appendChild(row);}group.append(h,list);host.appendChild(group);};
   addGroup('Captured zone files',zoneFiles);addGroup('Garment previews',assets.filter(a=>a.layer_type==='mockup-view'));addGroup('Original artwork',artwork);addGroup('Text / layer metadata',textAssets);
   if(detail.order?.mockup_url){const group=document.createElement('section');group.className='asset-group';const h=document.createElement('h4');h.textContent='Mockup';const row=document.createElement('div');row.className='asset-row';const label=document.createElement('span');label.textContent=isEverydayOrder(detail)?'Everyday front preview PNG':'Customer 3D mockup PNG';const a=document.createElement('a');a.href=detail.order.mockup_url;a.target='_blank';a.rel='noopener';a.textContent='Download';row.append(label,a);group.append(h,row);host.prepend(group);}
@@ -148,9 +162,14 @@ async function saveOrderUpdate(){
 async function downloadProductionZip(){
   if(!currentDetail)return;
   // Accessory packages use the bundled ZIP writer and work without the CDN.
-  if(currentDetail.order?.design_json?.range!=='accessories'&&!isEverydayOrder(currentDetail)&&!window.JSZip)return;
+  if(!currentDetail.order?.design_json?.studio&&currentDetail.order?.design_json?.range!=='accessories'&&!isEverydayOrder(currentDetail)&&!window.JSZip)return;
   const button=$('downloadProductionZip'),old=button.textContent;button.disabled=true;button.textContent='Building ZIP…';
   try{
+    if(currentDetail.order?.design_json?.studio){
+      const order=currentDetail.order;
+      const archive=await studioZip(order,request,fetchBlob);
+      downloadBlob(safePart(order.order_number)+'-approved.zip',archive);return;
+    }
     if(currentDetail.order?.design_json?.range==='shirt-games'){
       await requireAdminMfa(supabase);const {data}=await supabase.auth.getSession();const response=await fetch(SUPABASE_URL+'/functions/v1/mqd-shirt-games',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,apikey:SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},body:JSON.stringify({route:'owner',body:{action:'detail',orderId:currentDetail.order.design_json.gameDraftId}})});const detail=await response.json();if(!response.ok)throw Error(detail.error||'Game production access denied');const result=await makeGameProductionPackage(detail);downloadBlob(safePart(currentDetail.order.order_number)+'-manufacturing.zip',result.blob);return;
     }

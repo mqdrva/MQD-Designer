@@ -1,3 +1,7 @@
+import {teamForm} from './studio/team-form.js';
+import {studioPlan,approvePrint} from './studio/studio.js';
+import {hasShopScreens} from './studio/shop.js';
+import {studioEnabled} from './studio/studio.js';
 import {unpackTeamResponse} from '../supabase/functions/_shared/mqd-team-master-transport.js';
 import {TEAM_3D_GARMENTS,ownerGarmentShop} from '../supabase/functions/_shared/mqd-team-garments.js';
 import {checkoutProgress} from './checkout-progress.js';
@@ -67,7 +71,15 @@ function summary() {
   const locations=Object.entries(design.design.zones||{}).filter(([,z])=>z.layers?.length||(z.background&&z.background.toLowerCase()!=='#ffffff')).map(([zone])=>zoneMap[zone]||zone.toLowerCase());
   return {...(!teamService?materialControls?.value():{}),printLimits:shopPrintZones(shop,d.productId),engine,productId:d.productId,productName:d.productName,garment:shop.garments?.[d.productId],color:$('shopGarmentColor').value,locations,printMethod:$('shopPrintMethod').value,orderOptions:rows()};
 }
+function protectedShop(){
+  const method=$(engine==='2d'?'printMethod':'shopPrintMethod')?.value;
+  return studioEnabled(method)
+}
 function refresh() {
+  if($('saveDraft')){
+    if(protectedShop()){$('saveDraft').hidden=true;$('saveDraft').dataset.studioHidden='true'}
+    else if($('saveDraft').dataset.studioHidden){$('saveDraft').hidden=memberPreview;delete $('saveDraft').dataset.studioHidden}
+  }
   if (!shop || (engine === '2d' && !getDraft)) return;
   syncRequestOptions();if(reviewOnly){for(const option of $('productSelect')?.options||[])option.textContent=option.textContent.replace(/ — \$[\d,.]+$/,'');$('shopEstimate').textContent='Design review only · Save your personal copy. Checkout is disabled.';$('shopSend').disabled=true;return;}if(engine==='3d'&&window.MQDDesigner){const mode=garmentLogo(shop,window.MQDDesigner.getContext().productId).mode;const button=$('shopAddBusinessLogo');if(button)button.hidden=mode!=='movable';}
   try { const estimate = requestEstimate(shop,summary()); $('shopEstimate').textContent = teamService?money(estimate.totalCents)+' garment subtotal · '+estimate.totalQuantity+' garment(s). Shipping is shown separately in checkout.':estimate.quoteRequired ? `Shop quote required · ${estimate.totalQuantity} garment(s).${summary().printMethod === 'sublimation' ? ' The shop must confirm a suitable garment and fabric for sublimation.' : ' The shop confirms artwork, setup and final pricing.'}` : `${money(estimate.totalCents)} estimated total · ${estimate.totalQuantity} garment(s). ${shop.pilot?'Sample pricing; ':''}shop approval, tax and shipping may change the final amount.${summary().printMethod==='sublimation'?' The shop must confirm a suitable garment and fabric.':''}`; $('shopSend').disabled = sending || setupPreview || marketingDemo || (teamService&&$('teamDelivery')?.value==='team'&&!$('teamBatch')?.value); }
@@ -88,10 +100,18 @@ async function buildPackage(progress=()=>{},{checkout=false}={}) {
   progress('Saving your name and color choices…');
   await window.MQDTeamFlush?.();
   const entries = [], s = summary();
+  const plan=checkout&&teamService&&engine==='2d'?studioPlan(getDraft()):null;
+  if(!plan && protectedShop() && hasShopScreens(engine==='2d'?getDraft():window.MQDDesigner.exportDesign(),engine)){
+    throw Error('Halftone is preview-only for this shop until payment verification is connected. Your design is still here.');
+  }
   if(teamService&&teamMaster)assertTeamMemberCopy(window.MQDDesigner.exportDesign(),teamMaster);
   if (engine === '2d') {
     const d = structuredClone(getDraft()), persisted = structuredClone(d), files = {};
     persisted.photos = {};
+    for(const [key,art] of Object.entries(persisted.artwork)){
+      delete art.studioImage;delete art.studioKey;
+      if(plan?.views[key])art.studio=plan.views[key].style;else delete art.studio;
+    }
     if(teamService)entries.push(...await teamProductionFonts(Object.values(d.artwork).flatMap(a=>(a?.texts||[]).map(t=>({...t,type:'text'})))));
     for (const view of shop2dViews(d.product)) {
       const frame = document.createElement('canvas'); frame.width = 800; frame.height = 900;
@@ -99,7 +119,8 @@ async function buildPackage(progress=()=>{},{checkout=false}={}) {
       const art = d.artwork[view];
       if(teamService&&(artworkLayers(art).length||view==='front'&&garmentLogo(shop,d.product).mode==='fixed')){
        const zone=zoneFor(d,view),canvas=document.createElement('canvas');canvas.width=Math.round(zone.width*300);canvas.height=Math.round(zone.height*300);const context=canvas.getContext('2d');
-       if(artworkLayers(art).length){const image=await bitmap(await printArtwork(art,view,{zone}));placeTeamPrint(context,image,art,zone);image.close?.();}
+       const base=plan?.views[view]?{texts:art.texts}:art;
+       if(artworkLayers(base).length){const image=await bitmap(await printArtwork(base,view,{zone}));placeTeamPrint(context,image,base,zone);image.close?.();}
        const preset=garmentLogo(shop,d.product);if(view==='front'&&preset.mode==='fixed'){const image=await bitmap(await(await fetch(shop.garmentLogo)).blob()),w=preset.width*300,h=preset.height*300,scale=Math.min(w/image.width,h/image.height);context.drawImage(image,(canvas.width-image.width*scale)/2,preset.top*300+(h-image.height*scale)/2,image.width*scale,image.height*scale);}
        entries.push({name:'production-zones/'+view+'.png',data:await blobFromCanvas(canvas)});
       }
@@ -140,9 +161,10 @@ async function buildPackage(progress=()=>{},{checkout=false}={}) {
   const estimate = requestEstimate(shop,s);
   entries.push({name:'order-request.json',data:JSON.stringify({shop:shop.name,...s,estimate,status:'design-only-unpaid'},null,2)});
   entries.push({name:'READ-ME.txt',data:'Saved design — not a paid order.\nKeep this ZIP to reopen the design using Load saved design on the same shop page.\nOriginal artwork and a mockup are included. The shop must verify print quality, placement and production preparation. Prices and availability may change.\n'});
-  progress('Packaging your original artwork…');return { blob:await makeZip(entries), summary:s };
+  progress('Packaging your original artwork…');return { blob:await makeZip(entries), summary:s, ...(plan?{proofEntries:entries}:{}) };
 }
 async function savePackage() {
+  if(protectedShop()||hasShopScreens(engine==='2d'?getDraft():window.MQDDesigner.exportDesign(),engine))return;
   if (sending) return;
   const button = $('saveDraft'); button.disabled = true;
   try { say('Preparing your design package…'); const {blob}=await buildPackage(); download(blob,`${shop.slug}-${engine}-design.zip`); say('Design saved to your device. Keep the ZIP to reopen it later. This is not an order or payment.'); }
@@ -218,6 +240,14 @@ async function send(event) {
     let guestToken=sessionStorage.getItem('mqd-team-guest-token');if(teamService&&!guestToken){guestToken=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');sessionStorage.setItem('mqd-team-guest-token',guestToken);}
     form.append('payload',JSON.stringify({...(teamService?{action:'order-checkout',team:slug,guestToken,delivery,batchId}:{shop:slug,...(designSharing?.sharedSubmission()||{})}),requestId:attempt.id,summary:attempt.summary,customer:attempt.customer,website:$('shopWebsite').value,startedAt:Number($('shopStarted').value)}));
     form.append('package',attempt.blob,`${slug}-${engine}-design.zip`);
+    if(attempt.proofEntries){
+      const read=path=>attempt.proofEntries.find(entry=>entry.name===path).data;
+      const token=crypto.randomUUID();
+      const proof=await teamForm({requestId:attempt.id,team:slug,design:JSON.parse(read('design.json')),
+        packageHash:await digest(await attempt.blob.arrayBuffer()),token,read});
+      await approvePrint(proof,'Approve & continue');
+      form.set('studioToken',token);form.set('studioApproval',proof.get('studioApproval'));
+    }
     if(ownerPaymentTest){const {ownerAuth}=await import('./owner-team-workspace.js');const {ownerTestAccessToken}=await import('./owner-test-session.js');paymentTestToken=await ownerTestAccessToken(ownerAuth);}
     say(teamService?'Sending your artwork securely and opening checkout…':'Sending your design request to the shop…');
     const response=await fetch(teamService?teamEndpoint(''):API,{method:'POST',headers:teamHeaders(),body:form}),result=await response.json().catch(()=>({}));

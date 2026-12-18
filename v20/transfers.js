@@ -1,3 +1,5 @@
+import {moveDtf,scaleDtf,frameDtf,printWindow} from './dtf-placement.js';
+import {openStudio,refreshEffect,approvePrint} from './studio/studio.js';
 import { connectEverydayAccount, everydayClient } from './everyday-account.js';
 import { onceTransferDraft, rememberTransferDraft } from './transfer-account-draft.js';
 import { installArtworkPinch } from './artwork-pinch.js';
@@ -120,12 +122,15 @@ function paint(container, list, interactive = false) {
     const div=node('div');
     div.className='layer';
     if(interactive)div.dataset.layer=layer.id;
-    position(div,layer);
+    // A screened preview already contains only the visible part of the source.
+    const window=sku==='dtf-sheet'?printWindow(layer):layer;
+    const screened=layer.studioImage && layer.studioKey===JSON.stringify({...layerRequest(window),style:layer.studio});
+    position(div,screened?window:layer);
     const img=node('img');
-    img.src=layer.url;
+    img.src=screened?layer.studioImage:layer.url;
     img.alt='';
     img.draggable=false;
-    if(layer.crop){
+    if(layer.crop && !screened){
       const {x,y,width,height}=cropBox(layer.crop);
       Object.assign(img.style,{left:(-x/width*100)+'%',top:(-y/height*100)+'%',width:(100/width)+'%',height:(100/height)+'%'});
     }
@@ -162,7 +167,7 @@ function renderLayerList(layer) {
       choice.className='layer-choice';
       choice.dataset.id=item.id;
       const image=node('img');
-      image.src=item.url;
+      image.src=item.studioImage||item.url;
       image.alt='';
       choice.append(image,node('span',item.label||item.file.name));
       const row=node('li');
@@ -180,11 +185,23 @@ function renderLayerList(layer) {
   $('backward').disabled=locked||index<=0;
   $('delete').disabled=locked||!layer;
   $('duplicate').disabled=locked||!layer||maxLayers(layers());
+  $('openStudio').hidden=sku!=='dtf-sheet'||!layer;
+  $('openStudio').disabled=locked||!layer;
+  $('openStudio').textContent=layer?.studio?'Edit halftone':'Halftone';
   $('openCrop').disabled=locked||!layer;
   $('fitPrintArea').hidden=!info().allOver;
   $('fitPrintArea').disabled=locked||!layer;
 }
+const layerRequest=({x,y,width,height,crop})=>({box:{x,y,width,height},crop});
+const layerOptions=layer=>({method:'dtf',...layerRequest(printWindow(layer))});
+$('openStudio').onclick=async()=>{
+  const art=selected();
+  if(sku!=='dtf-sheet'||!art||busy||decoding)return;
+  try{await openStudio({art,...layerOptions(art),refresh:()=>{invalidate();renderLayers();$('sheetTools').scrollIntoView({block:'start'});report(art.studio?'Halftone applied. Review the full sheet before ordering.':'Original artwork restored.')}})}
+  catch(e){report(e.message)}
+};
 function renderLayers(refreshList = true) {
+  if(sku==='dtf-sheet')for(const item of layers())refreshEffect(item,layerOptions(item),renderLayers,report);
   const allOver = Boolean(info().allOver);
   const showPrintArea = allOver && $('showPrintArea').checked;
   workspace.classList.toggle('full-print',showPrintArea);
@@ -204,6 +221,20 @@ function renderLayers(refreshList = true) {
   }
   const layer=selected();
   renderTransform(layer);
+  const dtf=sku==='dtf-sheet';
+  $('sheetTools').hidden=!dtf;
+  $('fillSheet').disabled=$('fitSheet').disabled=busy||decoding||!layer;
+  if(dtf){
+    const visible=layer&&printWindow(layer);
+    const trimmed=visible&&(visible.width<layer.width-1e-7||visible.height<layer.height-1e-7);
+    $('printWindow').textContent=visible?'Prints '+round(visible.width)+' × '+round(visible.height)+' in'+(trimmed?' · Cropped':''):'Sheet size';
+    const colors=layers().map(l=>l.studio?.shirt);
+    workspace.style.backgroundColor='';
+    workspace.style.backgroundImage='';
+    if(colors[0]&&colors.every(c=>c===colors[0])){
+      workspace.style.backgroundImage='none';workspace.style.backgroundColor=colors[0];
+    }
+  }else{workspace.style.backgroundColor='';workspace.style.backgroundImage='';}
   if(refreshList)renderLayerList(layer);
   $('controls').hidden=!layer;
   $('artwork').disabled=busy||decoding;
@@ -219,6 +250,7 @@ function renderLayers(refreshList = true) {
 }
 function render(){
   $('transferSizeStatus').hidden = sku!=='dtf-sheet'||!enabled||dtfEnabled;
+  workspace.classList.toggle('dtf',sku==='dtf-sheet');
   workspace.style.aspectRatio = extent() + " / " + verticalExtent();
   drag=null;
   renderProducts();
@@ -240,6 +272,7 @@ function render(){
   }
   $('bounds').textContent=allOver ? (printSize ? 'Position and width are in inches. The printed transfer includes the full rectangular print area.' : 'Illustrative shirt outline, including sleeves. Enter measurements for an inch-scale preview.')
     : extent()+' × '+verticalExtent()+' in print boundary. Position and width are in inches.';
+  if(sku==='dtf-sheet')$('bounds').textContent='Only artwork inside the 12 × 16 in sheet prints. Drag to change the crop.';
   for (const side of $('shirtSides').querySelectorAll('.side-preview')) side.style.aspectRatio = extent()+' / '+verticalExtent();
   renderAllOverGuide();
   $('sheets').replaceChildren(...current().sheets.map((_,index)=>{
@@ -254,11 +287,13 @@ function render(){
   renderLayers();
 }
 function move(layer, x, y) {
+  if(sku==='dtf-sheet')return moveDtf(layer,x,y);
   const clamp=(value,gap)=>Math.max(Math.min(0,gap),Math.min(Math.max(0,gap),value));
   layer.x=clamp(x,extent()-layer.width);
   layer.y=clamp(y,verticalExtent()-layer.height);
 }
 function resizePlacement(original, width, horizontal = 0, vertical = 0) {
+  if(sku==='dtf-sheet')return scaleDtf(original,width,horizontal,vertical);
   const size=extent(), heightLimit=verticalExtent();
   const ratio=original.height/original.width;
   const minimum=original.cover?Math.max(size,heightLimit/ratio):size/100;
@@ -376,6 +411,11 @@ for (const field of measurementFields) {
     render();
   });
 }
+for(const action of ['fillSheet','fitSheet'])$(action).addEventListener('click',()=>{
+  const layer=selected();
+  if(sku!=='dtf-sheet'||!layer||busy||decoding)return;
+  updatePlacement(layer,frameDtf(layer,action==='fillSheet'));
+});
 $('showPrintArea').addEventListener('change',()=>renderLayers());
 $('fitPrintArea').addEventListener('click',()=>{
   const layer = selected();
@@ -450,7 +490,7 @@ cropDialog.querySelector('form').addEventListener('submit',event=>{
   const previous=cropBox(layer.crop), next=cropBox(cropDraft);
   const sourceWidth=layer.width/previous.width, sourceHeight=layer.height/previous.height;
   const placement={
-    cover:layer.cover,
+    cover:layer.cover,crop:cropDraft,
     x:layer.x+(next.x-previous.x)*sourceWidth,
     y:layer.y+(next.y-previous.y)*sourceHeight,
     width:next.width*sourceWidth,
@@ -508,12 +548,17 @@ function renderCart(){
 $('add').addEventListener('click',async()=>{
   if($('add').disabled)return;
   const form=new FormData(), sheets=current().sheets.map(sheet=>({layers:sheet.layers.map(({file,x,y,width,height,crop})=>{
-    form.append('asset',file);form.append('assetMeta','{}');return {x,y,width,height,crop};
+    form.append('asset',file);form.append('assetMeta','{}');
+    const placement={x,y,width,height,crop};
+    return sku==='dtf-sheet'?printWindow(placement):placement;
   })}));
   const total=current().sheets.flatMap(sheet=>sheet.layers).reduce((size,layer)=>size+layer.file.size,0);
   if(total>62*1024**2)return report('This batch is too large. Add fewer sheets at a time. The DTF discount still applies across the cart.');
   submissionToken ||= crypto.randomUUID();
+  const styles=current().sheets.flatMap(s=>s.layers.map(l=>l.studio||null));
+  const screened=sku==='dtf-sheet'&&styles.some(Boolean);
   form.append('payload',JSON.stringify({
+    ...(screened?{studio:{version:1,layers:styles}}:{}),
     sku,sheets,submissionToken,sandbox,
     ...(info().heightInches ? {heightInches:info().heightInches} : {}),
     ...(info().allOver ? {measurements:shirtMeasurements().measurements} : {})
@@ -521,13 +566,18 @@ $('add').addEventListener('click',async()=>{
   form.append('guestToken',guestToken());
   busy=true;renderLayers();renderCart();report('Uploading your artwork…');
   try{
-    const response=await fetch(apiBase+'submit-mqd-transfer',{method:'POST',headers:await headers(),body:form});
+    if(sandbox&&!originIsLocal){
+      const {ownerTestAccessToken}=await import('./owner-test-session.js');
+      await ownerTestAccessToken(await everydayClient());
+    }
+    if(screened)await approvePrint(form);
+    const response=await fetch(apiBase+'submit-mqd-transfer',{method:'POST',headers:await headers(),body:form,signal:AbortSignal.timeout(90000)});
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||'Upload failed.');
     const rows=cart();
     if(!rows.some(row=>row.orderNumber===data.orderNumber))rows.push({...data,totalQuantity:data.quantity,orderOptions:[],guest:true});
     saveCart(rows);invalidate();report(data.accountLinked ? 'Added to cart and linked to your account.' : 'Added to cart as a guest. Sign in before adding artwork to save future purchases to your account.');
-  }catch(error){report(error.message||'Could not add your artwork.');}
+  }catch(error){report(error.name==='TimeoutError'?'The upload timed out. Your artwork is still here. Check your connection and try again.':error.message||'Could not add your artwork.');}
   finally{busy=false;renderLayers();renderCart();}
 });
 $('checkout').addEventListener('click',async()=>{

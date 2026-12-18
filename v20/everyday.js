@@ -1,3 +1,5 @@
+import {garmentStudio} from './studio/garment.js';
+import {studioEnabled,clearStudio} from './studio/studio.js';
 import { installArtworkPinch } from './artwork-pinch.js';
 import { installTryOn } from './try-on-entry.js?v=20261010-live';
 import { PRODUCT_OPTIONS, sizesForProduct } from './everyday-catalog.js';
@@ -75,6 +77,7 @@ function syncImageTools(layer) {
 function controls() {
   syncOptions();
   const art = draft.artwork[view], zone = zoneFor(draft, view), layer = selected(), item = layer?.data;
+  garmentStudio({draft,view,selected:layer,refresh:render,status,zone,colors:COLOR_PREVIEW,locked:!!processing});
   syncMethod();
   syncImageTools(layer);
   $('zoneLabel').textContent = `${zone.label} · Maximum ${zone.width} × ${zone.height} inches`;
@@ -113,6 +116,9 @@ function drawSelection() {
 // Placement does not change price, account, garment options or the layer list.
 // Coalesce input bursts and keep File identity so decoded images can be reused.
 function schedulePreview() {
+  const art=draft.artwork[view]
+  if(art?.studio && !processing && !busy)garmentStudio({draft,view,selected:selected(),refresh:render,status,zone:zoneFor(draft,view),colors:COLOR_PREVIEW})
+
   revision++;
   if (framePending) return;
   framePending = true;
@@ -260,6 +266,7 @@ if ($('removeImageBackground')) $('removeImageBackground').onclick = async () =>
   if (processing || layer?.kind !== 'image' || $('upload').disabled) return;
   const art = layer.data;
   if (art.originalFile) {
+    clearStudio(art);
     art.file = art.originalFile; art.name = art.file.name; delete art.originalFile;
     message('Original image restored.'); render(); return;
   }
@@ -271,6 +278,7 @@ if ($('removeImageBackground')) $('removeImageBackground').onclick = async () =>
     const result = await removeEverydayBackground(original);
     await readImage(result);
     if (draft.artwork[side] !== art || art.file !== original) return;
+    clearStudio(art);
     art.originalFile = original; art.file = result; art.name = result.name;
     message(zoneFor(draft, side).label + ' background removed. Use Restore Original to undo.');
   } catch (error) {
@@ -380,6 +388,7 @@ canvas.onkeydown = event => {
   event.preventDefault(); const p = layer.data.placement; layer.data.placement = (layer.kind === 'image' ? constrainImagePlacement : constrainPlacement)({ ...p, x:p.x+delta[0], y:p.y+delta[1] }, zoneFor(draft,view)); render();
 };
 $('downloadPreview').onclick = async () => {
+  if(studioEnabled(draft.printMethod)||Object.values(draft.artwork).some(a=>a?.studio))return;
   const button = $('downloadPreview'), snapshot = structuredClone(draft), selectedView = view;
   button.disabled = true;
   try {

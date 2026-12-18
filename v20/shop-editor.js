@@ -1,3 +1,5 @@
+import {mappedImage,shopImage,shopMethod} from './studio/shop.js';
+import {studioEnabled} from './studio/studio.js';
 import {garmentLogo,fixedLogoLayer} from './print-shop-contract.js';
 import {maxZoneLayers} from './layer-capacity.js';
 import {applyGarmentMappings} from './garment-mapping-catalog.js';
@@ -869,6 +871,7 @@ function normalizedLibraryContentBounds(l){
 }
 // @mapping-end normalizedLibraryContentBounds
 function drawImageLayer(c,l,b){
+ if(l.studio&&l.image)l={...l,image:mappedImage(l,renderAll)};
  if(l.shopFixed&&l.image){const p=l.shopLogoPreset,w=b.w*p.width/16,h=b.h*p.height/24,scale=Math.min(w/l.image.width,h/l.image.height),dx=p.placement==='left-chest'?b.w*.21:0,dy=-b.h*.28+b.h*p.top/24;
   c.drawImage(l.image,dx-l.image.width*scale/2,dy+(h-l.image.height*scale)/2,l.image.width*scale,l.image.height*scale);return;}
  if(l.teamLogo)l={...l,image:teamLogoImage(l)};
@@ -1391,7 +1394,14 @@ function reorderLayer(id,targetId){
   const [layer]=arr.splice(from,1);arr.splice(to,0,layer);
   activeLayerId=id;renderAll();
 }
+function syncShopDownloads(){
+ const blocked=studioEnabled(shopMethod())||Object.values(designs).some(d=>Object.values(d.zones||{}).some(z=>z.layers?.some(l=>l.studio)));
+ for(const id of ['downloadMockup','saveDesign','downloadPack'])if($(id))$(id).hidden=blocked;
+ return blocked;
+}
+for(const id of ['shopPrintMethod','shopGarmentColor'])$(id)?.addEventListener('change',()=>renderAll())
 function renderLayerPanel(){
+  syncShopDownloads();
   const wrap=$('layers'),empty=$('emptyLayers'),controlsEl=$('layerControls'),textControls=$('textControls');
   wrap.innerHTML='';const arr=zoneState().layers;empty.classList.toggle('hidden',arr.length>0);
   // The layer at the TOP of this list is also the layer visually rendered on top.
@@ -1408,6 +1418,7 @@ function renderLayerPanel(){
       const button=document.createElement('button');button.type='button';button.className='layer-inline-action'+(danger?' danger':'')+(iconOnly?' icon-only':'');button.title=label;button.setAttribute('aria-label',label);button.disabled=disabled;button.innerHTML=html;
       button.onclick=e=>{e.stopPropagation();activeLayerId=l.id;handler();};quick.appendChild(button);return button;
     };
+    shopImage(l,activeZone,product.id,renderAll,snapshot,addQuick,locked);
     addQuick('Fill layer','Fill',()=>{
       if(isLockedLibraryLayer(l))return;
       snapshot();l.x=0;l.y=0;l.scale=1;l.rotation=0;activeLayerId=l.id;renderAll();
@@ -1786,6 +1797,7 @@ function savePreviewBlob(blob,filename){
  setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 async function downloadMockupPNG(){
+ if(syncShopDownloads())return;
  const blob=await captureVisiblePreview();
  savePreviewBlob(blob,product.id+'-mockup.png');
 }
@@ -2716,7 +2728,7 @@ function downloadJsonFile(name,data){
  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
  const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
-$('saveDesign').onclick=()=>downloadJsonFile(product.id+'-design.json',designJSON());
+$('saveDesign').onclick=()=>!syncShopDownloads()&&downloadJsonFile(product.id+'-design.json',designJSON());
 $('loadDesign').onclick=()=>$('designUpload').click();
 async function loadDesignPayload(payload,{notify=true,waitForArtwork=false}={}){
  const pid=payload?.product?.id,p=catalog.find(x=>x.id===pid);
@@ -2766,6 +2778,7 @@ $('designUpload').onchange=async e=>{
 };
 function dataUrlBlob(dataUrl){const [h,b]=dataUrl.split(','),bin=atob(b),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);return new Blob([arr],{type:h.match(/data:(.*?);/)[1]});}
 $('downloadPack').onclick=async()=>{
+ if(syncShopDownloads())return;
  const button=$('downloadPack');button.disabled=true;$('productSelect').disabled=true;
  const selected=product,oldZone=activeZone,zip=new JSZip(),root=zip.folder(selected.id+'-production');
  try{
