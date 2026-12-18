@@ -1,3 +1,4 @@
+import {openStudio,refreshEffect} from '../v20/studio/studio.js';
 import {
   HAT_LOGO_BOX, estimatePlacedStitches, fitEmbroideryFile, isEmbroideredFinish, isHatQuantity, matchesEmbroideryPlacement,
   placedHatArtwork, prepareArtwork, priceEmbroidery, pricePrintedHat, readEmbroideryDesign, validCalculatorSettings,
@@ -112,6 +113,31 @@ function logoPlacement() {
 }
 const inchesText = ({width, height}) => `${Number(width.toFixed(2))}″ × ${Number(height.toFixed(2))}″`;
 
+let screened=null,decoded=null
+function hatOptions(){
+  const {width,height}=logoPlacement(),{left,top,artWidth,artHeight,width:w,height:h}=artwork.art
+  const rich=state.style==='richardson'
+  return {box:{x:0,y:0,width,height},method:'dtf',
+    shirt:rich?state.richardsonColor.front:state.color, shirtName:rich?state.richardsonColor.name:$('color-name').textContent,
+    crop:{left:left/w,top:top/h,right:Math.max(0,1-(left+artWidth)/w),bottom:Math.max(0,1-(top+artHeight)/h)}}
+}
+function updateStudio(){
+  if(screened?.file!==sourceArtworkFile){screened={file:sourceArtworkFile,hat:true};decoded=null}
+  const button=$('openStudio')
+  if(!button)return
+  button.hidden=state.mode!=='dtf'||!sourceArtworkFile||!artwork||!logoPlacement()
+  if(button.hidden)return
+  const options=hatOptions()
+  button.textContent=screened.studio?'Edit halftone':'Halftone'
+  const report=msg=>{$('art-status').textContent=msg}
+  const refresh=()=>{
+    if(!screened.studioImage){decoded=null;state.artRevision++;draw();return}
+    const img=new Image();img.src=screened.studioImage
+    img.onload=()=>{if(screened.studioImage===img.src){decoded=img;state.artRevision++;draw()}}
+  }
+  refreshEffect(screened,options,refresh,report)
+  button.onclick=()=>openStudio({art:screened,...options,refresh}).catch(e=>report(e.message))
+}
 function paintArtwork(ctx, width, height, logo) {
   const {art, image, threads} = artwork;
   const pixelsPerInch = width / HAT_PREVIEW_PANEL_INCHES;
@@ -128,6 +154,7 @@ function paintArtwork(ctx, width, height, logo) {
     return;
   }
 
+  if(state.mode==='dtf' && screened?.studio && decoded){ctx.drawImage(decoded,x,y,logoWidth,logoHeight);return}
   const source = state.mode === 'dtf' ? image : threads?.texture(state.mode) || image;
   const sx = source.width / art.width, sy = source.height / art.height;
   ctx.save();
@@ -272,6 +299,7 @@ function draw() {
   if (frameId) return;
   frameId = requestAnimationFrame(() => {
     frameId = 0;
+    updateStudio();
     renderHat(state);
     const logo = logoPlacement() ?? (!sourceArtworkFile && matchingMachineCount() ? machineFile.design : null);
     const sizeText = logo ? inchesText(logo.backing ?? logo) : Math.round(state.scale * 100) + '%';
@@ -519,6 +547,8 @@ export function hatRequestDesign() {
     artwork:sourceArtworkFile,
     machine:machineFile?.mode === state.mode ? machineFile.file : null,
     design:{
+      ...(state.mode==='dtf'&&screened?.studio&&placement?{studio:{
+        style:{...screened.studio,shirt:hatOptions().shirt},placement:hatOptions().box,crop:hatOptions().crop}}:{}),
       style:state.style, finish:state.mode, quantity, size:Math.round(state.scale * 100),
       color:state.style === 'richardson' ? state.richardsonColor.name : $('color-name').textContent,
       patchPrint:state.patchPrint, patchBackground:state.patchBackground,

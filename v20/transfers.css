@@ -114,3 +114,17 @@ header:has(#everydayAccount){flex-wrap:wrap;gap:.5rem 1rem}
 .transfer-email-form{display:grid;gap:.5rem;margin-top:.9rem}
 .transfer-email-form input{font:inherit;min-height:44px;border:1px solid #bfb5ad;border-radius:7px;padding:.45rem .7rem}
 .transfer-email-form button{justify-self:start}
+
+#openStudio[hidden]{display:none!important}
+#openStudio:not([hidden]){background:#18191a;color:white;font-weight:650;min-height:44px}
+
+/* Keep the physical 3:4 sheet clear of borders and in-flow controls. */
+#workspace.dtf{border:0;outline:2px dashed #8e3e11;outline-offset:0;aspect-ratio:3/4;flex:none;min-height:0}
+#sheetTools{width:min(100%,430px);display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 .75rem}
+#sheetTools strong,#printWindow{display:block}
+#printWindow{font-size:.8rem;color:#514940}
+.sheet-actions{display:flex;gap:6px}
+.sheet-actions button{padding:.4rem .58rem;font-size:.9rem}
+#fillSheet{background:#211814;color:#fff;border-color:#211814}
+#bounds{font-size:.9rem;margin:.7rem 0 .25rem}
+@media(max-width:460px){#sheetTools>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:.5rem;width:100%}.sheet-actions{width:100%}.sheet-actions button{flex:1}}

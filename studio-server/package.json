@@ -1,0 +1,12 @@
+{
+  "name": "mqd-print-service",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "sharp": "0.35.6"
+  }
+}

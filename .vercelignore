@@ -3,3 +3,13 @@ games/
 
 # Private owner QA downloads
 outputs/hosted-owner-proofs/
+
+# Omit private test harnesses and fixtures from public builds.
+studio-server/review.mjs
+studio-server/sample.js
+studio-server/start.mjs
+studio-server/tiger.png
+studio-server/node_modules
+tests/studio*
+tests/dtf-placement.mjs
+STUDIO.md

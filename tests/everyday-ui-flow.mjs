@@ -104,6 +104,20 @@ assert.equal(stored.size, '4XL');
 assert.equal(stored.printMethod,'dtg');
 assert.deepEqual(Buffer.from(await stored.artwork.front.file.arrayBuffer()), Buffer.from(await original.arrayBuffer()));
 const { drawPreview } = await import('../v20/everyday-preview-renderer.js');
+assert.equal(nodes.get('downloadPreview').hidden,true);
+await nodes.get('downloadPreview').onclick();
+assert.equal(downloads.length,0,'DTG screens cannot be downloaded');
+nodes.get('printChoices').children[1].onclick(); await wait();
+assert.equal(nodes.get('downloadPreview').hidden,true);
+await nodes.get('downloadPreview').onclick();
+assert.equal(downloads.length,0,'DTF screens cannot be downloaded');
+nodes.get('printChoices').children[0].onclick(); await wait();
+assert.equal(nodes.get('downloadPreview').hidden,false);
+const plainDraft=structuredClone(stored);
+plainDraft.printMethod='transfer';
+const {fitChangedZone,zoneFor}=await import('../v20/everyday-contract.js');
+for(const side of ['front','back'])fitChangedZone(plainDraft.artwork[side],zoneFor(stored,side),zoneFor(plainDraft,side));
+
 for (const [i, selectedView] of ['front','back','left','right'].entries()) {
   nodes.get('views').children[i].onclick(); await wait();
   const exporting = nodes.get('downloadPreview').onclick();
@@ -112,7 +126,7 @@ for (const [i, selectedView] of ['front','back','left','right'].entries()) {
   const exported = downloads.at(-1);
   assert.equal(exported.filename, `everyday-hoodie-white-${selectedView}.png`);
   assert.equal(exported.blob.type, 'image/png');
-  const expected = createCanvas(800,900); await drawPreview(expected, stored, selectedView);
+  const expected = createCanvas(800,900); await drawPreview(expected, plainDraft, selectedView);
   assert.deepEqual(Buffer.from(await exported.blob.arrayBuffer()), expected.toBuffer('image/png'), 'Export captures clicked view with its artwork and no editing guides');
   assert.equal(nodes.get('downloadPreview').disabled, false);
 }
@@ -139,9 +153,13 @@ const c = nodes.get('preview'), event = (x,y) => ({clientX:x,clientY:y,pointerId
 c.onpointerdown(event(guide.x+(textBefore.x+textBefore.width)*guide.scale,guide.y+(textBefore.y+textBefore.height)*guide.scale));
 c.onpointermove(event(guide.x+(textBefore.x+textBefore.width*.6)*guide.scale,guide.y+(textBefore.y+textBefore.height*.6)*guide.scale)); c.onpointerup();
 await wait(); await nodes.get('saveDraft').onclick(); assert(stored.artwork.front.texts[0].placement.width < textBefore.width,'Corner handles resize text');
-await nodes.get('downloadPreview').onclick(); assert.equal(downloads.at(-1).filename,'everyday-hoodie-white-front.png');
+const previousDownloadCount=downloads.length;
+await nodes.get('downloadPreview').onclick();
+assert.equal(downloads.length,previousDownloadCount,'Layered DTG designs have no customer download');
 const textExport = createCanvas(800,900); await drawPreview(textExport, stored, 'front');
-assert.deepEqual(Buffer.from(await downloads.at(-1).blob.arrayBuffer()), textExport.toBuffer('image/png'), 'PNG preserves text and image layers');
+const imageOnly=structuredClone(stored);imageOnly.artwork.front.texts=[];
+const comparison=createCanvas(800,900);await drawPreview(comparison,imageOnly,'front');
+assert.notDeepEqual(textExport.toBuffer('image/png'), comparison.toBuffer('image/png'), 'Preview keeps text over the image');
 nodes.get('remove').onclick(); await wait(); await nodes.get('saveDraft').onclick();
 assert.equal(stored.artwork.front.texts.length,0); assert(stored.artwork.front.file,'Removing selected text preserves image');
 // The drag path reuses the decoded logo and canvases. It should not rebuild the layer list.

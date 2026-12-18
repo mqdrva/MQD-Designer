@@ -1,3 +1,4 @@
+import {approvedFiles} from '../v20/studio/owner.js';
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/+esm';
 import {requireAdminMfa} from '/v20/admin-security.js?v=1';
 import {formatMoney,hatQuote,projectKey,quoteToken,supabaseUrl} from './quote-api.js';
@@ -79,6 +80,20 @@ async function openRequest(id) {
       link.hidden = !url;
       if (url) link.href = url;
       else link.removeAttribute('href');
+    }
+    byId('studioOwnerPrint')?.remove()
+    if(quote.request.studio && quote.paidAt){
+      const print=document.createElement('button')
+      print.id='studioOwnerPrint';print.type='button';print.textContent='Download approved DTF print'
+      print.onclick=async()=>{
+        try{
+          const order={id:quote.id,design_json:{studio:quote.request.studio}}
+          const [entry]=await approvedFiles(order,()=>ownerRequest('owner-print',{id:quote.id}),async url=>(await fetch(url)).blob(),'front')
+          const a=document.createElement('a');a.href=URL.createObjectURL(entry.data);a.download=quote.reference+'-approved.png';a.click()
+          setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+        }catch(e){status.textContent=e.message}
+      }
+      byId('download-logo').after(print)
     }
     form.reset();
     form.elements.summary.value = quote.approved?.summary ?? details;

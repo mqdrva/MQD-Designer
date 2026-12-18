@@ -1,3 +1,4 @@
+import {applyTeamPrints} from '../_shared/mqd-team-studio.js';
 import {Buffer} from 'node:buffer';
 import {packTeamMaster,unpackTeamMaster,packTeamResponse} from '../_shared/mqd-team-master-transport.js';
 import {boundedJson} from '../_shared/mqd-bounded-json.js';
@@ -216,6 +217,7 @@ Deno.serve(async(req:Request)=>{
     const manifest:any=zip.file('brand/logo-placement.json'),asset=zip.file(garmentLogoPath(shop));if(!manifest||!asset||manifest._data.uncompressedSize>3000)throw new Error('Fixed logo is missing.');assertFixedLogoPackage(shop,summary,design,JSON.parse(await manifest.async('string')));
     if(await hash(await asset.async('uint8array'))!==await hash(Uint8Array.from(atob(shop.garmentLogo.split(',')[1]),c=>c.charCodeAt(0))))throw new Error('Fixed logo has changed.');
    }
+   await applyTeamPrints({form,body,zip,design,db,packageBytes});
    const productionManifest=await verifyTeamProduction(zip,design,shop);checkpoint('production-verified');
    if(productionManifest)zip.file('production-manifest.json',JSON.stringify(productionManifest,null,2));
    const guestHash=await hash(body.guestToken),requestHash=await hash(JSON.stringify({team:body.team,customer,summary,delivery:body.delivery,batchId:body.batchId||null,packageHash:await hash(packageBytes)}));
@@ -324,7 +326,7 @@ Deno.serve(async(req:Request)=>{
    await checked(db.from('mqd_team_actions').insert({id:crypto.randomUUID(),team_id:body.id,actor_id:actor.id,action:body.action}));return json({updated:true});
   }
   if(body.action==='admin-package'){
-   const order=await checked(db.from('mqd_team_orders').select('package_path').eq('id',body.orderId).eq('team_id',body.id).eq('payment_status','paid').single());const result=await db.storage.from('mqd-team-production').createSignedUrl(order.package_path,300);if(result.error)throw new Error('Package download unavailable.');return json({url:result.data.signedUrl});
+   const order=await checked(db.from('mqd_team_orders').select('package_path,disputed,refunded_quantity').eq('id',body.orderId).eq('team_id',body.id).eq('payment_status','paid').single());if(order.disputed||order.refunded_quantity>0)throw new Error('Payment requires review.');const result=await db.storage.from('mqd-team-production').createSignedUrl(order.package_path,300);if(result.error)throw new Error('Package download unavailable.');return json({url:result.data.signedUrl});
   }
   if(body.action==='admin-production'){
    if(!['in_production','shipped'].includes(body.status)||body.confirm!==business.preferred_slug||typeof(body.tracking||'')!=='string'||(body.tracking||'').length>200)throw new Error('Confirm the production update.');

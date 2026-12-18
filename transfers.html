@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Custom DTF Gang Sheets &amp; Sublimation Transfers | MyMerchNow</title>
-<link rel="stylesheet" href="/v20/transfers.css?v=20261215-transfer-email">
-<script type="module" src="/v20/transfers.js?v=20261215-transfer-email"></script>
+<link rel="stylesheet" href="/v20/transfers.css?v=20261218-studio-frame">
+<script type="module" src="/v20/transfers.js?v=20261218-studio-frame"></script>
 
 <meta name="description" content="Design and order ready-to-press DTF gang sheets and square sublimation transfers. Upload your artwork, arrange your graphics and preview placement before checkout.">
 <meta name="robots" content="index,follow,max-image-preview:large">
@@ -74,6 +74,10 @@
 <label class="button">Upload artwork<input id="artwork" type="file" disabled accept="image/png,image/jpeg,image/webp" multiple></label>
 <button id="removeSheet" type="button">Remove sheet</button>
 </div>
+<div id="sheetTools" hidden>
+  <div><strong>12 × 16 in</strong><span id="printWindow"></span></div>
+  <div class="sheet-actions"><button type="button" id="fitSheet">Fit inside</button><button type="button" id="fillSheet">Fill sheet</button></div>
+</div>
 <div id="previewWrap">
 <div id="workspace" tabindex="0" role="group" aria-label="Artwork workspace" aria-describedby="transformHelp">
 <div id="printArtwork"></div>
@@ -100,6 +104,7 @@
 <div id="layerActions" class="controls" hidden>
 <button id="duplicate" type="button">Duplicate</button>
 <button id="fitPrintArea" type="button" hidden>Fit to print area</button>
+<button id="openStudio" type="button" hidden>Halftone</button>
 <button id="openCrop" type="button">Crop</button>
 <button id="forward" type="button">Move forward</button>
 <button id="backward" type="button">Move backward</button>

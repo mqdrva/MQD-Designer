@@ -1,3 +1,4 @@
+import {ownerStudioFiles} from '../_shared/mqd-studio.js';
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.95.0";
 import { escapeMqdEmailHtml, queueMqdEmail, retryPendingMqdEmails } from "../_shared/mqd-email.js";
@@ -69,6 +70,15 @@ Deno.serve(async(req:Request)=>{
       return json(req,{orders:filtered,counts,limit:300});
     }
 
+    if(action==='studio-files'){
+      const id=cleanText(body?.id,64);
+      if(!UUID.test(id))return json(req,{error:'Invalid order'},400);
+      const {data:order,error}=await supabase.from('mqd_orders').select('*').eq('id',id).maybeSingle();
+      if(error || !order)return json(req,{error:'Order unavailable'},404);
+      const files=await ownerStudioFiles({...order,...classifyOwnerOrder(order)},supabase);
+      if(!files.length)return json(req,{error:'Print held. Verify payment and approval first.'},403);
+      return json(req,{files});
+    }
     if(action==='detail'){
       const id=cleanText(body?.id,64);if(!UUID.test(id))return json(req,{error:'Invalid order'},400);
       const {data:order,error:orderError}=await supabase.from('mqd_orders').select('*').eq('id',id).maybeSingle();

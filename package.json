@@ -10,11 +10,15 @@
     "build:mappings": "node scripts/sync-garment-mapping.mjs",
     "check:mappings": "node scripts/sync-garment-mapping.mjs --check",
     "test:templates": "node tests/template-backgrounds.mjs && node tests/template-gallery.mjs && node tests/template-client.mjs && node tests/template-api.mjs",
-    "build:template-demos": "node scripts/build-template-demos.mjs"
+    "build:template-demos": "node scripts/build-template-demos.mjs",
+    "studio:test": "node tests/studio.mjs && node tests/studio-specialty.mjs"
   },
   "devDependencies": {
-    "@napi-rs/canvas": "0.1.100",
     "jszip": "3.10.1",
     "three": "0.180.0"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "sharp": "0.35.6"
   }
 }

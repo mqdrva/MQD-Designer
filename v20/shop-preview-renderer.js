@@ -1,3 +1,4 @@
+import {previewBitmap} from './studio/garment.js';
 import {shopPrintZones,garmentLogo} from './print-shop-contract.js';
 import { artworkLayers, drawText, loadTextFonts } from './everyday-layers.js';
 import { ZONES } from './everyday-contract.js';
@@ -37,7 +38,7 @@ async function modelImage(product, view) {
 export async function drawPreview(canvas, draft, view, { guides = false, draftLabel = false } = {}) {
   const ctx = canvas.getContext('2d'), customPhoto = draft.photos[photoKey(draft, view)];
   const background = customPhoto ? await bitmap(customPhoto) : await modelImage(draft.product, view);
-  const art = draft.artwork[view], artwork = art?.file ? await bitmap(art.file) : null, box = guideFor(draft, view);
+  const art = draft.artwork[view], artwork = art?.file ? await previewBitmap(art,draft.printMethod,bitmap) : null, box = guideFor(draft, view);
   ctx.clearRect(0, 0, 800, 900); ctx.fillStyle = '#f7f7f7'; ctx.fillRect(0, 0, 800, 900);
   let shading;
   if (customPhoto) {
@@ -56,7 +57,12 @@ export async function drawPreview(canvas, draft, view, { guides = false, draftLa
     const layer = overlay.getContext('2d');
     for (const item of artworkLayers(art)) {
       const p = item.data.placement, target = { x: box.x + p.x * box.scale, y: box.y + p.y * box.scale, width: p.width * box.scale, height: p.height * box.scale };
-      if (item.kind === 'image') layer.drawImage(artwork, target.x, target.y, target.width, target.height);
+      if (item.kind === 'image') {
+        if(art.studioImage && art.studio && ['dtf','dtg'].includes(draft.printMethod)){
+          const left=Math.max(target.x,box.x),top=Math.max(target.y,box.y);
+          layer.drawImage(artwork,left,top,Math.min(target.x+target.width,box.x+box.width)-left,Math.min(target.y+target.height,box.y+box.height)-top);
+        }else layer.drawImage(artwork, target.x, target.y, target.width, target.height);
+      }
       else drawText(layer, item.data, target);
     }
     if (!customPhoto) {

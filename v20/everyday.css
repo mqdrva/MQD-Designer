@@ -102,3 +102,8 @@ details.section[hidden]{display:none!important}.policy-links{font-size:12px;line
 #printChoices button span { font-size:15px }
 .method-heading span { text-align:right }
 .everyday-designer #views button { overflow-wrap:anywhere }
+
+/* The production art stays with the order. */
+#downloadPreview[hidden],#openStudio[hidden]{display:none!important}
+#imageActions:has(#openStudio:not([hidden])){grid-template-columns:1.25fr 1fr .9fr}
+#openStudio:not([hidden]){background:#171819;color:#fff;min-height:44px;border-color:#171819;font-weight:650}

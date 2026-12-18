@@ -1,5 +1,6 @@
 {
   "routes": [
+    { "src": "/studio-server(?:/.*)?", "status": 404 },
     {
       "src": "/custom-hats\\.html",
       "status": 308,
@@ -134,6 +135,7 @@
     }
   },
   "functions": {
+    "api/studio.js": { "maxDuration": 120 },
     "api/print-shop-share.js": {
       "includeFiles": "{shop-2d.html,shop-3d.html}"
     }
