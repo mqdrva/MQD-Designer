@@ -1,54 +1,34 @@
-name: Fix Cutline Contrast
+name: Verify editor cutlines
+
+# This replaces a one-time installer. Keep validation read-only.
 on:
-  push:
+  pull_request:
     paths:
       - '.github/workflows/fix-cutline-contrast.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/fix-cutline-contrast.yml'
+  workflow_dispatch:
+
 permissions:
-  contents: write
+  contents: read
+
 jobs:
-  patch:
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
-      - name: Patch editor cutlines
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Check the approved drawing routine and production cutlines
         run: |
-          python - <<'PY'
-          from pathlib import Path
-          p=Path('v20/editor.js')
-          s=p.read_text()
-          old="""    if(rec.cutlineCanvas){
-      targetCtx.save();
-      targetCtx.globalAlpha=1;
-      targetCtx.globalCompositeOperation='source-over';
-      targetCtx.drawImage(rec.cutlineCanvas,r.x,r.y,r.w,r.h);
-      targetCtx.restore();
-    }
-"""
-          new="""    if(rec.cutlineCanvas){
-      targetCtx.save();
-      targetCtx.globalAlpha=1;
-      targetCtx.globalCompositeOperation='source-over';
-      targetCtx.shadowColor='rgba(255,255,255,.98)';
-      targetCtx.shadowBlur=5;
-      targetCtx.shadowOffsetX=0;
-      targetCtx.shadowOffsetY=0;
-      targetCtx.drawImage(rec.cutlineCanvas,r.x,r.y,r.w,r.h);
-      targetCtx.shadowBlur=0;
-      targetCtx.drawImage(rec.cutlineCanvas,r.x,r.y,r.w,r.h);
-      targetCtx.restore();
-    }
-"""
-          assert old in s, 'cutline draw block missing'
-          p.write_text(s.replace(old,new,1))
-          PY
-      - name: Verify syntax
-        run: node --check v20/editor.js
-      - name: Commit patch
-        run: |
-          git config user.name 'MQD Builder'
-          git config user.email 'actions@users.noreply.github.com'
-          git add v20/editor.js
-          git commit -m 'Keep 2D production cutlines visible on all colors'
-          git push origin main
+          node tests/frozen-product-baseline.mjs
+          node tests/tshirt-text-mapping.mjs
+          node tests/polo-sleeve-fill.mjs
+          MQD_MAPPING_EDITOR=../v20/shop-editor.js node tests/polo-sleeve-fill.mjs
