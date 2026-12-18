@@ -1,4 +1,4 @@
-import {accessoryRate} from '../accessories/catalog.js';
+import {accessoryRate} from '../accessories/catalog.js?v=metal1';
 import {cartLineTotals,isTransfer} from './transfers-cart.js';
 import {remainingTemplateFields} from './template-contract.js';
 import {loadSelectedTemplate} from './template-designer.js';
@@ -778,9 +778,11 @@ function closeCart(){
 function cartTotals(items=cartItems()){
   const quantity=items.reduce((sum,item)=>sum+(Number(item.totalQuantity)||1),0);
   const subtotal=cartLineTotals(items).reduce((sum,cents)=>sum+cents,0)/100;
-  const smallRate=accessoryRate(items.map(item=>item.productId));
-  const shipping=items.length?(smallRate??shippingCentsForQuantity(quantity))/100:0;
-  const shippingTier=smallRate?'Magnets and keychains':quantity<=9?'1–9 items':quantity<=19?'10–19 items':'20+ items';
+  const specialRate=accessoryRate(items,quantity,shippingCentsForQuantity);
+  const shipping=items.length?(specialRate??shippingCentsForQuantity(quantity))/100:0;
+  const metal=items.filter(item=>item.productId==='accessory-metal');
+  const shippingTier=metal.length?(metal.length===items.length?'Metal portraits':'Metal portraits + other items'):
+    specialRate?'Magnets and keychains':quantity<=9?'1–9 items':quantity<=19?'10–19 items':'20+ items';
   return {quantity,subtotal,shipping,shippingTier,total:subtotal+shipping};
 }
 

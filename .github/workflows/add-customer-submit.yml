@@ -16,6 +16,7 @@ permissions:
 
 jobs:
   verify:
+    name: Verify customer cart
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
