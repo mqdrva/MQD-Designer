@@ -1,5 +1,5 @@
 import {SUPABASE_URL,PUBLISHABLE_KEY} from '../v20/everyday-account.js';
-import {accessorySpec} from './catalog.js';
+import {accessorySpec} from './catalog.js?v=metal1';
 
 export function orderSpec(s,quantity){
   return accessorySpec({id:s.p.id,quantity,raised:s.raised,layout:s.layout,landscape:s.landscape,
@@ -38,7 +38,8 @@ export async function submitAccessory({spec,print,preview,original,test,token,st
   form.append('guestToken',guest);
   for(const [kind,file] of Object.entries({print,preview,original})){
     if(!file)continue;
-    if(file.size>20*1024*1024)throw Error('This print exceeds 20 MB. Try a simpler image.');
+    const limit=kind==='print'&&spec.id==='metal'?38:20;
+    if(file.size>limit*1024*1024)throw Error('This '+kind+' exceeds '+limit+' MB. Try a simpler image.');
     form.append('asset',file,file.name||kind+'.png');form.append('assetMeta',JSON.stringify({kind}));
   }
   const response=await request(SUPABASE_URL+'/functions/v1/submit-mqd-accessory',{
