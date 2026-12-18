@@ -22,27 +22,28 @@
   <section class="order">
     <div class="row"><span>Order reference</span><strong id="orderNumber">Confirming…</strong></div>
     <div class="row"><span>Product</span><strong id="productName">—</strong></div>
-    <div class="row"><span>Amount</span><strong id="amount">—</strong></div>
+    <div class="row"><span>Items before shipping</span><strong id="amount">—</strong></div>
     <div class="row"><span>Payment</span><strong id="paymentStatus" class="pending">Confirming…</strong></div>
   </section>
   <div class="actions"><a class="primary" href="/index.html">Create another design</a></div>
   <div class="small"><strong>Turnaround:</strong> Once paid, turnaround is usually 2–3 weeks. During higher order volume, please allow an additional one-week grace period if extra production time is needed.<br><br>Your production files remain attached to the MQD order created before checkout. Please keep the order reference for your records.</div>
   <nav class="policy-links" aria-label="Customer policies"><a href="/contact.html">Contact</a><a href="/shipping.html">Shipping</a><a href="/returns.html">Returns</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></nav>
 </main>
-<script>
+<script type="module">
+import {confirmedOrders,removeConfirmed} from '/v20/confirmed-cart.js';
 const STATUS_URL='https://gsxuhpffgdffsqksrkrf.supabase.co/functions/v1/mqd-order-status';
 const $=id=>document.getElementById(id);
 const sessionId=new URLSearchParams(location.search).get('session_id')||'';
 $('sandboxBadge').hidden=true;
 const money=(n,c='USD')=>new Intl.NumberFormat(undefined,{style:'currency',currency:c||'USD'}).format(Number(n)||0);
 async function loadStatus(attempt=0){
-  if(!sessionId){$('message').textContent='Payment completed, but this confirmation page did not receive a Stripe session reference.';return;}
+  if(!sessionId){$('message').textContent='We could not confirm payment without an order reference.';return;}
   try{
     const r=await fetch(STATUS_URL+'?session_id='+encodeURIComponent(sessionId));
     const data=await r.json();
     if(data.pending){
       if(attempt<10){setTimeout(()=>loadStatus(attempt+1),1000);return;}
-      $('message').textContent='Payment was received. Your MQD order is still syncing; you can safely close this page.';
+      $('message').textContent='We’re still checking your order. Please check its status before paying again.';
       return;
     }
     if(!r.ok||!data.ok)throw new Error(data.error||'Could not load order status');
@@ -50,15 +51,18 @@ async function loadStatus(attempt=0){
     $('orderNumber').textContent=data.orderNumber||'—';
     $('productName').textContent=data.productName||'—';
     $('amount').textContent=money(data.amountPaid ?? data.productPrice,data.currency||'USD');
-    const paid=data.status==='paid'||data.paymentStatus==='paid';
-    $('paymentStatus').textContent=paid?'Paid ✓':(data.paymentStatus||data.status||'Processing');
-    $('paymentStatus').className=paid?'status':'pending';
-    $('message').textContent=paid?'Payment confirmed. Your custom design and production assets are attached to this MQD order.':'Your payment is still being finalized. Your design is safely attached to the order.';
-    if(paid){try{localStorage.removeItem('mqd-cart');localStorage.removeItem('mqd-checkout-request');}catch{}}
+    const ids=confirmedOrders(data,sessionId);
+    const failed=data.orders?.some(row=>row.paymentStatus==='failed');
+    $('paymentStatus').textContent=ids?'Paid ✓':failed?'Failed':'Processing';
+    $('paymentStatus').className=ids?'status':'pending';
+    $('message').textContent=ids?'Payment confirmed for every item in this order.':failed?'Payment failed. Your cart has been kept.':'We’re confirming every item. Check the order status before paying again.';
+    if(ids){
+      try{removeConfirmed(localStorage,ids,data.isTest)}catch{$('message').textContent='Payment confirmed. Your cart could not refresh. Remove paid items before ordering again.'}
+    }else if(!failed&&attempt<10)setTimeout(()=>loadStatus(attempt+1),1000);
   }catch(err){
     console.error(err);
     if(attempt<6){setTimeout(()=>loadStatus(attempt+1),1200);return;}
-    $('message').textContent='Payment was received, but the order confirmation is taking longer than expected to load.';
+    $('message').textContent='We could not confirm payment yet. Check your order status before paying again.';
   }
 }
 loadStatus();

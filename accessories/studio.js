@@ -70,7 +70,7 @@ function syncText(){
   $('fontStatus').textContent=load.message
 }
 
-
+let refreshShop=()=>{};
 let state=drafts[0],art,area,viewer,grab=null,frame,dirty=true;
 // Background color is part of the design, independent of the product blank and text color.
 const palette=[
@@ -183,7 +183,7 @@ function update(){
   quick();
   $('png').disabled=state.sample?!$('brandLogo').naturalWidth:!state.background&&!state.image&&!state.text.trim();
   $('result').textContent='';
-
+  refreshShop();
   redraw()
 }
 function sync(){
@@ -498,26 +498,31 @@ const logo=$('brandLogo');
 if(!logo.complete)logo.addEventListener('load',update,{once:true});
 new ResizeObserver(redraw).observe(stage);sync()
 
-connectShop().catch(()=>{$('result').textContent='Account tools are unavailable. You can still save a preview.'});
+connectShop().catch(()=>{$('result').textContent='Could not load ordering. Your artwork is still available.'});
 async function connectShop(){
-  const url=new URL(location.href),test=false;
-  accessoryNavigation(url,test);
-  $('shopNav').hidden=false;
-  const [{connectEverydayAccount},{rememberTransferDraft,onceTransferDraft}]=await Promise.all([
-    import('../v20/everyday-account.js'),import('../v20/transfer-account-draft.js')]);
+  const [{connectEverydayAccount,everydayClient,SUPABASE_URL,PUBLISHABLE_KEY},{rememberTransferDraft,onceTransferDraft},
+    {orderSpec,cart,submitAccessory,canAppend}]=await Promise.all([
+    import('../v20/everyday-account.js'),import('../v20/transfer-account-draft.js'),import('./order.js')]);
+  const url=new URL(location.href);
+  const test=url.searchParams.get('mqdStripeTest')==='1';
+  if(!document.getElementById('standaloneProof'))accessoryNavigation(url,test);
+  const production=['mymerchnow.app','www.mymerchnow.app'].includes(location.hostname);
   const marker='mqd-accessory-auth'+(test?'-test':'');
   const status=message=>{$('result').textContent=message};
-  let shirtFile;
+  let shirtFile,busy=false,enabled=false,pending;
+  const qty=$('accessoryQty'),add=$('addAccessory'),link=$('sharedCart');
+  $('shopNav').hidden=false;
+
+  $('shopFoot').textContent='Prices in USD before shipping and tax. Add each finished design to your MyMerchNow cart. Unsaved changes stay in this tab.';
+  link.href='/index.html?openCart=1'+(test?'&mqdStripeTest=1':'');
+  $('accessoryMode').textContent=test?'Stripe test · No live payments':'Preview · Ordering coming soon';
   function showCart(){
-    try{
-      const items=JSON.parse(localStorage.getItem('mqd-cart')||'[]');
-      if(Array.isArray(items))$('sharedCart').textContent='Cart ('+items.reduce((n,row)=>n+Number(row.totalQuantity||1),0)+')';
-    }catch{ $('sharedCart').textContent='Cart' }
+    link.textContent='Cart ('+cart(localStorage).reduce((n,row)=>n+Number(row.totalQuantity||1),0)+')';
   }
   showCart();window.addEventListener('storage',e=>{if(e.key==='mqd-cart')showCart()});
   async function saveDraft(){
     const rows=drafts.map(({image,p,...row})=>({...row,id:p.id}));
-    return rememberTransferDraft({rows,current:state.p.id,shirtFile},sessionStorage,marker)
+    return rememberTransferDraft({rows,current:state.p.id,shirtFile,quantity:qty.value},sessionStorage,marker)
   }
   async function applyShirt(){
     if(!shirtFile)return;
@@ -562,10 +567,63 @@ async function connectShop(){
         }
         productCards.get(draft)()
       }
-      shirtFile=saved.shirtFile;state=drafts.find(s=>s.p.id===saved.current)||state;
+      shirtFile=saved.shirtFile;qty.value=saved.quantity;state=drafts.find(s=>s.p.id===saved.current)||state;
       sync()
     }
   }catch{status('Could not restore this artwork. Reopen it from your shirt or upload it again.')}
   $('reuse').hidden=!shirtFile;
   connectEverydayAccount({saveDraft,status,transfer:true,accessory:true,test});
+  refreshShop=()=>{
+    let spec,message='';
+    try{spec=orderSpec(state,Number(qty.value))}catch(error){message=error.message}
+    add.disabled=busy||!spec||!enabled;
+    add.textContent=busy?'Saving…':spec?'Add to cart · '+dollars(spec.quantity*spec.unitCents):'Add to cart';
+    $('orderHint').textContent=!enabled?'Ordering is unavailable in this preview.':message||
+      (test?'Owner sandbox only.':'Sign in before adding to save this purchase in your order history, or continue as a guest.');
+  };
+  qty.oninput=refreshShop;
+  add.onclick=async()=>{
+    if(add.disabled||busy)return;
+    const s={...state};
+    busy=true;refreshShop();status('Preparing artwork…');
+    try{
+      canAppend(localStorage,test);
+      try{await readyText(s)}catch{throw Error(fontMessage)}
+      const spec=orderSpec(s,Number(qty.value));
+      const flat=flatArt(s,Math.max(...spec.pixels));
+      const marks=s.background?flatArt({...s,background:null},600).c:flat.c;
+      const pixels=marks.getContext('2d');
+      let visible=false;
+      for(let y=0;y<marks.height&&!visible;y+=64){
+        const data=pixels.getImageData(0,y,marks.width,Math.min(64,marks.height-y)).data;
+        for(let i=3;i<data.length;i+=4)if(data[i]){visible=true;break}
+      }
+      if(!flat.boxes.length||!visible)throw Error('Move the artwork inside the print area.');
+      const mock=surface(1200,1200),g=mock.getContext('2d');
+      render(g,s,previewArt(s,1200),1200,1200,false);
+      g.globalCompositeOperation='destination-over';g.fillStyle='#eef1f5';g.fillRect(0,0,1200,1200);
+      const print=await asPNG(flat.c),preview=await asPNG(mock);
+      const signature=JSON.stringify([spec,s.x,s.y,s.scale,s.tx,s.ty,s.size,s.text,s.font,s.bold,s.italic,s.strokeColor,s.strokeWidth,s.letterSpacing,s.align,s.color,s.background,s.angle]);
+      if(!pending||pending.signature!==signature||pending.original!==s.file)
+        pending={signature,original:s.file,token:crypto.randomUUID(),print,preview};
+      await submitAccessory({...pending,spec,test,accountTest:test&&url.searchParams.get("accountTest")==="1",storage:localStorage,client:await everydayClient()});
+      pending=null;productCards.get(state)();showCart();
+      status(spec.name+' added. ');
+      const open=link.cloneNode(false);open.removeAttribute('id');open.textContent='View cart';$('result').append(open);
+    }catch(error){status(error.message||'Could not add to cart. Please try again.')}
+    finally{busy=false;refreshShop()}
+  };
+  refreshShop();
+  if(test)enabled=true;
+  else if(production){
+    const response=await fetch(SUPABASE_URL+'/functions/v1/submit-mqd-accessory',{headers:{apikey:PUBLISHABLE_KEY}});
+    enabled=response.ok&&(await response.json()).live===true;
+    if(enabled){
+      $('accessoryMode').hidden=true;
+      document.title='Custom accessories | MyMerchNow';
+    }
+  }
+  $('accessoryShop').hidden=!enabled;
+  if(!enabled)$('shopFoot').textContent='Preview only. Save your preview before closing or refreshing this tab.';
+  refreshShop();
 }
