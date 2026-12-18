@@ -17,7 +17,7 @@ globalThis.createImageBitmap=()=>{throw Error('Unexpected customer-side raster')
 const fixture=await sharp({create:{width:221,height:200,channels:4,background:'#000000'}}).composite([{input:Buffer.from('<svg width="221" height="200"><circle cx="110" cy="90" r="80" fill="#ef784d"/><circle cx="110" cy="110" r="56" fill="#969696"/></svg>')}]).png().toBuffer()
 const graphic=new File([fixture],'logo.png',{type:'image/png'})
 const request=(body,action='proof')=>new Request('https://test.invalid/studio-api/'+action,{method:'POST',body})
-const {store,client,render,transfer,everyday,orders,objects}=memory()
+const {store,client,render,transfer,everyday,orders,objects,assets}=memory()
 const style={shirt:'#000000',method:'dtf'}
 const box={x:0,y:0,width:4,height:3.62}
 const png=await imageLayer(graphic,box,null,style,'dtf',style.shirt)
@@ -73,12 +73,38 @@ const submit=async(form,kind)=>{
   const files=await ownerStudioFiles(paid,client)
   assert.equal(files.length,proof.proofs.length)
   const get=async()=>({files})
-  const zip=await JSZip.loadAsync(await (await studioZip(paid,get,store.read)).arrayBuffer(),{checkCRC32:true})
+  const saved=assets.filter(a=>a.order_id===paid.id).map(a=>({...a,download_url:a.storage_path}))
+  const zip=await JSZip.loadAsync(await (await studioZip(paid,get,store.read,saved)).arrayBuffer(),{checkCRC32:true})
+  const checkEntry=async (name,blob)=>{
+    assert(zip.file(name),name)
+    assert((await zip.file(name).async('nodebuffer')).equals(Buffer.from(await blob.arrayBuffer())),name)
+  }
+  if(kind==='everyday'){
+    const sheet=JSON.parse(await zip.file('order-sheet.json').async('string'))
+    const guide=await zip.file('placements.txt').async('string')
+    for(const view of ['front','back','left','right']){
+      const loc=sheet.locations[view],fromOrder=kind=>saved.find(a=>a.zone_name===view&&a.metadata.kind===kind)
+      await checkEntry('previews/'+view+'.png',await store.read(fromOrder('mockup-view').storage_path))
+      assert(guide.includes('previews/'+view+'.png'))
+      if(loc.status==='No print'){assert(!zip.file(view+'.png'));continue}
+      assert(guide.includes('Print '+view+'.png'))
+      assert.equal(loc.printFile,view+'.png')
+      assert.equal(loc.x,paid.design_json.everyday.locations[view].x)
+      const source=fromOrder('upload-source')||fromOrder('original-source')
+      assert(loc.uploadedFile.startsWith('originals/'+view+'-'))
+      await checkEntry(loc.uploadedFile,await store.read(source.storage_path))
+    }
+    assert.equal(Object.keys(zip.files).filter(n=>n.startsWith('originals/')).length,files.length)
+    await assert.rejects(studioZip(paid,get,store.read,saved.filter(a=>a.zone_name!=='back')),/back mockup-view/)
+    await assert.rejects(studioZip(paid,get,async url=>url.includes('original-source')?new Blob(['changed']):store.read(url),saved),/verification failed/)
+  }else{
+    for(const src of paid.design_json.transfers.sources)await checkEntry('originals/artwork-'+src.source+'-logo.png',graphic)
+  }
   for(const file of files){
     const bytes=await zip.file(file.zone+'.png').async('nodebuffer')
     assert.equal(await hashBytes(bytes),file.sha256)
     assert(bytes.equals(Buffer.from(await objects.get(file.url).arrayBuffer())))
-    if(kind==='everyday' && JSON.parse(raw).everyday.printMethod==='dtf'){
+    if(kind==='everyday' && file.zone==='front' && JSON.parse(raw).everyday.printMethod==='dtf'){
       const pixels=source=>sharp(source).ensureAlpha().raw().toBuffer()
       assert((await pixels(bytes)).equals(await pixels(png)),'locked single-art print matches the standalone MQD screen')
     }
@@ -115,7 +141,14 @@ const pricing=everydayRetailPricing(await readFile(new URL('../config/everyday-p
 for(const method of ['dtf','dtg']){
   const draft={product:'everyday-tshirt',size:'L',quantity:1,printMethod:method,color:'Black',photos:{},
     artwork:{front:{file:graphic,name:graphic.name,studio:{...style,method},placement:{...box,x:.5,y:.5}}}}
-  const {form}=await buildEverydaySubmission(draft,pricing,{render:()=>{},makeCanvas:()=>({toBlob:fn=>fn(graphic)})})
+  // Different placements and bytes, even when the source filenames are identical.
+  const extra=method==='dtg'?['back']:['back','left','right']
+  for(const [i,view] of extra.entries()){
+    const bytes=await sharp(fixture).rotate((i+1)*90).png().toBuffer()
+    const file=new File([bytes],graphic.name,{type:'image/png'})
+    draft.artwork[view]={file,name:file.name,studio:{...style,method},placement:{x:.12+i*.15,y:.2,width:1.5,height:1.5}}
+  }
+  const {form}=await buildEverydaySubmission(draft,pricing,{render:(canvas,draft,view)=>{canvas.blob=draft.artwork[view]?.file||graphic},makeCanvas:()=>({toBlob(fn){fn(this.blob)}})})
   form.set('guestToken',randomUUID())
   await submit(form,'everyday')
 }
