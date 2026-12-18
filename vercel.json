@@ -1,6 +1,6 @@
 {
   "routes": [
-    { "src": "/studio-server(?:/.*)?", "status": 404 },
+    { "src": "/studio-server(?:/.*)?", "dest": "/studio-unavailable.txt", "status": 404, "headers": { "Cache-Control": "no-store" } },
     {
       "src": "/custom-hats\\.html",
       "status": 308,
