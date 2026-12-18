@@ -1,4 +1,10 @@
 import {dimensions,panels,wrapGeometry,panelCap,isMugWrap} from './catalog.js';
+export function accessoryFamily(name){
+  return name==='Impact'?'Impact, Anton, sans-serif':'"'+name+'", sans-serif'
+}
+export function accessoryFont(s,px){
+  return (s.italic?'italic ':'normal ')+(s.bold===false?400:800)+' '+px+'px '+accessoryFamily(s.font)
+}
 const tau=2*Math.PI;
 export function surface(w,h){
   const c=document.createElement('canvas');c.width=Math.round(w);c.height=Math.round(h);return c;
@@ -44,12 +50,24 @@ export function flatArt(s,limit=1200){
     }
     if(s.text){
       const x=mid*W+s.tx*pw/100,y=H*(.5+s.ty/100);
-      let px=unit*.135;
-      g.font='900 '+px+'px "'+s.font+'", sans-serif';
-      let tw=g.measureText(s.text).width;
-      px*=Math.min(1,spanX*.94/Math.max(1,tw))*s.size/100;g.font='900 '+px+'px "'+s.font+'", sans-serif';tw=g.measureText(s.text).width;
-      g.fillStyle=s.color;g.textAlign='center';g.textBaseline='middle';g.fillText(s.text,x,y);
-      record('text',x,y,tw,px)
+      const stroke=(s.strokeWidth||0)/100;
+      function measure(px){
+        g.font=accessoryFont(s,px);
+        if('letterSpacing' in g)g.letterSpacing=px*((s.letterSpacing||0)/100)+'px';
+        const m=g.measureText(s.text);
+        return Math.max(m.width,2*(m.actualBoundingBoxLeft||0),2*(m.actualBoundingBoxRight||0))+px*stroke
+      }
+      g.textAlign='center';g.textBaseline='middle';
+      const base=unit*.135,available=spanX*.94;
+      const px=base*Math.min(1,available/Math.max(1,measure(base)))*s.size/100;
+      const tw=measure(px),gap=Math.max(0,available-tw)/2;
+      const cx=x+(s.align==='left'?-gap:s.align==='right'?gap:0);
+      if(stroke){
+        g.lineJoin='round';g.strokeStyle=s.strokeColor;g.lineWidth=px*stroke;
+        g.strokeText(s.text,cx,y)
+      }
+      g.fillStyle=s.color;g.fillText(s.text,cx,y);
+      record('text',cx,y,tw,px*(1+stroke))
     }
     g.restore()
   }

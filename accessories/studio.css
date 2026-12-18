@@ -145,3 +145,23 @@ header>div:has(#shopNav:not([hidden])){height:auto;min-height:72px;padding:8px 0
   #shopSections{grid-row:2;grid-column:3/5}
   #shopSections summary{background:#f2f4f7;border-radius:10px}
 }
+
+/* Personalize */
+#font{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;min-height:48px}
+#fontName{font-size:19px;line-height:1.4;overflow-wrap:anywhere;font-weight:400}
+#font small{color:#626b7a;white-space:nowrap}
+.textStyles,.outlineRow{margin-top:10px}
+.textStyles>*{flex:1;min-height:42px}
+#italic{font-style:italic}
+.textStyles button[aria-pressed=true],#fontList button[aria-pressed=true]{border-color:var(--red);color:var(--red);background:#fff3f4}
+#type output{min-width:26px;text-align:right;font-variant-numeric:tabular-nums}
+#fontPicker{width:min(440px,94vw);height:min(660px,85dvh);padding:16px;border:1px solid var(--line);border-radius:18px;color:inherit;box-shadow:0 24px 64px #08132530}
+#fontPicker[open]{display:grid;grid-template-rows:auto auto auto minmax(0,1fr);gap:10px}
+#fontPicker::backdrop{background:#0f16276b}
+#fontTitle{font-size:20px}
+#closeFonts{font-size:24px;width:42px;padding:4px}
+#searchFonts{font-size:16px;padding:10px 12px;border:1px solid #a7afbd;border-radius:10px;width:100%}
+#fontPicker #fontCount{margin:0}
+#fontList{overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:5px;padding:3px}
+#fontList button{text-align:left;font-weight:400;font-size:22px;line-height:1.45;overflow-wrap:anywhere;content-visibility:auto;contain-intrinsic-size:auto 54px}
+#fontStatus{color:#98420d}
