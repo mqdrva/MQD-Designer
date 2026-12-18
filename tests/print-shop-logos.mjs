@@ -27,7 +27,16 @@ context.ensureBusinessLogo();assert.equal(context.state.zones.Front.layers.lengt
 context.state.zones.Front.layers=[];context.ensureBusinessLogo();assert.equal(context.state.zones.Front.layers[0].shopFixed,true);
 context.state.zones.Back={layers:[{...expected}]};context.ensureBusinessLogo();assert.equal(context.state.zones.Back.layers.length,0);
 assert(source.includes('if(!l||l.shopFixed)return false;'));
-assert(source.includes('function drawImageLayer(c,l,b){\n if(l.shopFixed&&l.image)'));
+// Test the renderer itself. Fixed logo layers must use the supplied image
+// directly and return before team, studio or general image mapping is called.
+const drawFixed = source.match(/function drawImageLayer\(c,l,b\)\{[\s\S]*?\n\}/)[0];
+assert(drawFixed.includes('if(l.shopFixed&&l.image)'));
+vm.runInContext(drawFixed,context);
+const image={width:200,height:100},drawn=[];
+context.drawImageLayer({drawImage:(...args)=>drawn.push(args)},{...expected,image},{w:1600,h:2400});
+assert.equal(drawn.length,1);
+assert.equal(drawn[0][0],image);
+assert.deepEqual(drawn[0].slice(1),[-150, -2400*.28 + 100 + 75, 300, 150]);
 assert(source.includes('return drawMappedImageLayer(c,l,b);'));
 assert(source.includes("if(!l||l.shopFixed)return;snapshot();l.visible"));
 const polo={garments:{'everyday-polo':{logoPreset:{placement:'center'}}}};assert.equal(shopPrintZones(polo,'everyday-polo').front.placement,'center');assert.equal(shopPrintZones({garments:{}},'everyday-polo').front.placement,'left-chest');

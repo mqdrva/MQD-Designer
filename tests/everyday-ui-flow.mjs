@@ -3,7 +3,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-const { createCanvas, loadImage } = await import(process.env.EVERYDAY_CANVAS_MODULE || '@napi-rs/canvas');
+const { createCanvas, loadImage, GlobalFonts } = await import(process.env.EVERYDAY_CANVAS_MODULE || '@napi-rs/canvas');
+// Use the same CI font as everyday-checkout-flow when the runner lacks Inter.
+if (process.env.EVERYDAY_TEST_FONT) {
+  assert(GlobalFonts.registerFromPath(process.env.EVERYDAY_TEST_FONT, 'Inter'), 'UI test font could not be registered');
+}
 const root = new URL('../', import.meta.url);
 let stored, latestDownload;
 const downloads = [];
