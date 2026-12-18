@@ -68,8 +68,6 @@ await Promise.all(workers);
 console.log(`PASS: all ${products.length} frozen product GLBs downloaded and structurally validated.`);
 
 const tests=[
-  ['accessories-smart-fit.mjs'],
-  ...(process.env.GITHUB_ACTIONS==='true'||process.env.CHROME_BIN?[['accessories-mobile.mjs']]:[]),
   ['print-shop-subscription.mjs'],
   ['print-shop-setup-simplification.mjs'],
   ['print-shop-settings-persistence.mjs'],
@@ -127,7 +125,9 @@ const tests=[
   ['face-mask-surface.mjs',modelPaths.get('mask')],
   ['hat-surface.mjs',modelPaths.get('hat')],
   ['drawstrings.mjs'],
-  ['hat-storefront-surface.mjs']
+  ['hat-storefront-surface.mjs'],
+  ['accessories-smart-fit.mjs'],
+  ...(process.env.GITHUB_ACTIONS==='true'||process.env.CHROME_BIN?[['accessories-mobile.mjs']]:[]),
 ];
 
 function run([name,...args]){
