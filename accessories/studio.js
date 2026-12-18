@@ -1,9 +1,75 @@
+import {TEXT_FONTS} from '../v20/text-fonts.js';
 import {accessoryNavigation} from './navigation.js';
 import {products,priceLabel,unitPriceCents,isMugWrap,mugPrintSpec,dollars,initial,dimensions,panels,printSize,allowedLayout,panelCap} from './catalog.js';
-import {surface,flatArt,previewArt,board,projection} from './art.js';
+import {accessoryFamily,accessoryFont,surface,flatArt,previewArt,board,projection} from './art.js';
 import {createViewer} from './drinkware.js';
 const $=id=>document.getElementById(id),proof=$('proof'),stage=$('stage');
-const drafts=products.map(initial),keys=['text','color','size','font','scale','ty'];
+const availableFonts=document.body.id==='standaloneProof'?['Arial','Georgia','Courier New']:TEXT_FONTS;
+const textDefaults={font:availableFonts[0],bold:true,italic:false,strokeWidth:0,strokeColor:'#ffffff',letterSpacing:0,align:'center'};
+const drafts=products.map(p=>({...initial(p),...textDefaults}));
+const keys=['text','color','size','scale','ty','strokeWidth','strokeColor','letterSpacing','align'];
+function styleText(prop,value){
+  if(state[prop]===value)return;
+  action(()=>{state[prop]=value;ui().layer='text'})
+}
+for(const prop of ['bold','italic'])$(prop).onclick=()=>styleText(prop,!state[prop]);
+function listFonts(){
+  const query=$('searchFonts').value.trim().toLowerCase();
+  const list=$('fontList'),matches=availableFonts.filter(name=>name.toLowerCase().includes(query));
+  list.replaceChildren();
+  for(const name of matches){
+    const b=document.createElement('button');
+    b.type='button';b.textContent=name;b.style.fontFamily=accessoryFamily(name);
+    b.setAttribute('aria-pressed',String(name===state.font));
+    b.onclick=()=>{$('fontPicker').close();styleText('font',name)};
+    list.append(b)
+  }
+  $('fontCount').textContent=matches.length?matches.length+(matches.length===1?' font':' fonts'):'No matching fonts. Try a different name.';
+  list.scrollTop=0
+}
+$('font').onclick=()=>{
+  $('searchFonts').value='';listFonts();$('fontPicker').showModal();
+  $('fontList').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'})
+};
+$('closeFonts').onclick=()=>$('fontPicker').close();
+$('searchFonts').oninput=listFonts;
+
+// A canvas does not repaint when a web font arrives. Wait before exporting and
+// refresh the affected product only if it still uses this exact style.
+async function readyText(s){
+  if(!s.text.trim()||!document.fonts?.load||!TEXT_FONTS.includes(s.font))return;
+  const faces=await document.fonts.load(accessoryFont(s,32),s.text+'Aa');
+  if(!faces.length)throw Error('Font unavailable')
+}
+const fontLoads=new WeakMap();
+const fontMessage='Font unavailable. Choose another font or check your connection.';
+function syncText(){
+  const draft=state;
+  $('fontName').textContent=draft.font;
+  $('fontName').style.fontFamily=accessoryFamily(draft.font);
+  for(const prop of ['bold','italic'])$(prop).setAttribute('aria-pressed',String(draft[prop]));
+  $('outlineVal').textContent=draft.strokeWidth;
+  $('spacingVal').textContent=draft.letterSpacing;
+  const key=JSON.stringify([draft.font,draft.bold,draft.italic,draft.text]);
+  let load=fontLoads.get(draft);
+  if(load?.key!==key){
+    load={key,message:''};fontLoads.set(draft,load);
+    if(draft.text.trim()&&document.fonts?.load){
+      load.message='Loading font…';
+      readyText(draft).then(()=>{
+        if(fontLoads.get(draft)!==load)return;
+        load.message='';productCards.get(draft)();
+        if(state===draft){$('fontStatus').textContent='';dirty=true;redraw()}
+      },()=>{
+        if(fontLoads.get(draft)!==load)return;
+        load.message=fontMessage;
+        if(state===draft)$('fontStatus').textContent=fontMessage
+      })
+    }
+  }
+  $('fontStatus').textContent=load.message
+}
+
 
 let state=drafts[0],art,area,viewer,grab=null,frame,dirty=true;
 // Background color is part of the design, independent of the product blank and text color.
@@ -110,6 +176,7 @@ function update(){
   $('quality').textContent=state.image?(ppi+' ppi at sample size'+(ppi<150?' · Low resolution. Try a larger image.':'')):state.sample?'Morales sample logo · Upload your own to replace it.':'PNG, JPG or WebP · Up to 20 MB';
   $('percent').textContent=state.scale+'%';
   $('type').hidden=!state.text;
+  syncText();
   $('clear').hidden=!state.text;
   $('position').hidden=$('remove').hidden=!state.sample&&!state.image;
   $('sample').hidden=state.sample;
@@ -419,6 +486,7 @@ async function exportProof(){
   const s={...state,layout:allowedLayout(state.p,state.layout)},[w,h]=dimensions(s),key=s.p.id,ex=surface(1600,1600),g=ex.getContext('2d');
   try{
     $('result').textContent='Preparing download…';
+    try{await readyText(s)}catch{ $('result').textContent=fontMessage;return }
     render(g,s,previewArt(s,1800),1600,1600,false);g.globalCompositeOperation='destination-over';g.fillStyle='#eef1f5';g.fillRect(0,0,1600,1600);
     const mock=await asPNG(ex);
     save(mock,key+'-preview.png');
@@ -486,6 +554,7 @@ async function connectShop(){
         const draft=drafts.find(s=>s.p.id===row.id);
         if(!draft)continue;
         Object.assign(draft,row);
+        if(!availableFonts.includes(draft.font)&&!['Arial','Georgia','Courier New'].includes(draft.font))draft.font=textDefaults.font;
         if(row.file){
           if(decoded.has(row.file))draft.image=decoded.get(row.file);
           else if(await placeFile(row.file,draft,true))decoded.set(row.file,draft.image);

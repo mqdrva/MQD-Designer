@@ -3,6 +3,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Preview custom accessories | MyMerchNow</title>
 <link rel="stylesheet" href="./studio.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter&family=Roboto&family=Open+Sans&family=Lato&family=Montserrat&family=Poppins&family=Oswald&family=Raleway&family=Merriweather&family=Playfair+Display&family=Nunito&family=Ubuntu&family=PT+Sans&family=Source+Sans+3&family=Noto+Sans&family=Noto+Serif&family=Rubik&family=Work+Sans&family=DM+Sans&family=Manrope&family=Bebas+Neue&family=Anton&family=Archivo&family=Cabin&family=Karla&family=Mulish&family=Quicksand&family=Fira+Sans&family=Hind&family=Arvo&family=Bitter&family=Libre+Baskerville&family=Libre+Franklin&family=Josefin+Sans&family=Exo+2&family=Barlow&family=Barlow+Condensed&family=Fjalla+One&family=Titillium+Web&family=Yanone+Kaffeesatz&family=Abril+Fatface&family=Lobster&family=Pacifico&family=Dancing+Script&family=Permanent+Marker&family=Caveat&family=Cinzel&family=Cormorant+Garamond&family=Space+Grotesk&family=League+Spartan&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Amatic+SC&family=Archivo+Black&family=Baloo+2&family=Bangers&family=Berkshire+Swash&family=Black+Ops+One&family=Boogaloo&family=Bowlby+One+SC&family=Bungee&family=Bungee+Inline&family=Bungee+Shade&family=Changa+One&family=Chewy&family=Comfortaa&family=Concert+One&family=Cookie&family=Courgette&family=Creepster&family=Fredoka&family=Fugaz+One&family=Graduate&family=Gravitas+One&family=Great+Vibes&family=Indie+Flower&family=Kaushan+Script&family=Lilita+One&family=Luckiest+Guy&family=Marck+Script&family=Mochiy+Pop+One&family=Monoton&family=Orbitron&family=Passion+One&family=Paytone+One&family=Press+Start+2P&family=Righteous&family=Rock+Salt&family=Russo+One&family=Sacramento&family=Saira+Condensed&family=Satisfy&family=Shadows+Into+Light&family=Sigmar&family=Special+Elite&family=Staatliches&family=Teko&family=Ultra&family=Yellowtail&family=Zeyada&display=swap" rel="stylesheet">
 </head><body>
 <header><div><img id="brandLogo" src="../assets/brand-logo.png" alt="Morales Quality Designs"><b>MyMerch<span>Now</span></b><small id="accessoryMode">Preview · Ordering coming soon</small>
 <div id="shopNav" role="navigation" aria-label="MyMerchNow" hidden>
@@ -76,8 +79,23 @@
 <div class="row"><h3>Personalize</h3><button id="clear" class="link">Clear text</button></div>
 <div class="row"><input id="text" type="text" maxlength="60" placeholder="Add a name or message" aria-label="Custom text"><input type="color" id="color" aria-label="Text color"></div>
 <div id="type">
-<div class="row"><select id="font" aria-label="Font"><option value="Arial">Bold</option><option value="Georgia">Classic</option><option value="Courier New">Typewriter</option></select><label>Size<input aria-label="Text size" type="range" min="25" max="220" id="size"></label></div>
+<button id="font" type="button" aria-label="Choose font" aria-haspopup="dialog"><span id="fontName"></span><small>Choose font ▾</small></button>
+<dialog id="fontPicker" aria-labelledby="fontTitle">
+<div class="row"><h3 id="fontTitle">Choose a font</h3><button id="closeFonts" type="button" aria-label="Close font picker">×</button></div>
+<input id="searchFonts" type="search" placeholder="Search fonts" aria-label="Search fonts" autofocus>
+<p id="fontCount" role="status"></p>
+<div id="fontList"></div>
+</dialog>
+<p id="fontStatus" role="status"></p>
+<div class="row textStyles">
+<button id="bold" type="button" aria-pressed="true">Bold</button>
+<button id="italic" type="button" aria-pressed="false">Italic</button>
+<select id="align" aria-label="Text alignment"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select>
+</div>
+<label>Size<input aria-label="Text size" type="range" min="25" max="220" id="size"></label>
 <label>Height<input aria-label="Text position" type="range" id="ty" min="-45" max="45"></label>
+<label>Letter spacing<input type="range" id="letterSpacing" min="-10" max="30" aria-label="Letter spacing"><output id="spacingVal"></output></label>
+<div class="row outlineRow"><label>Outline<input type="range" id="strokeWidth" min="0" max="20" aria-label="Outline width"><output id="outlineVal"></output></label><input type="color" id="strokeColor" aria-label="Outline color"></div>
 </div>
 <p id="hint"></p>
 <button type="button" id="png" class="primary" style="width:100%">Save preview</button>
