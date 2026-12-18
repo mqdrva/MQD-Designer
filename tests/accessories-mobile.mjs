@@ -1,12 +1,12 @@
 // Responsive regression fixture. The CI browser sees only synthetic artwork
 // and the checkout's local files. No customer account or hosted site is used.
 import assert from 'node:assert/strict';
-import {execFile} from 'node:child_process';
+import {spawn} from 'node:child_process';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {promisify} from 'node:util';
+import {once} from 'node:events';
 const root=new URL('../',import.meta.url);
 const file=name=>readFile(new URL(name,root));
 const html=(await file('accessories/index.html')).toString()
@@ -20,7 +20,7 @@ async function responsiveTest(){
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const until=async(fn,msg)=>{
     for(let i=0;i<200;i++){if(fn())return;await delay(25)}
-    throw Error(msg)
+    throw Error(msg+" "+frame.contentDocument.getElementById("galleryHint")?.textContent+" drawn "+frame.contentDocument.querySelectorAll(".gallery-item:enabled").length)
   };
   try{
     await until(()=>frame.contentDocument?.querySelectorAll('#products button').length===9,'editor startup');
@@ -30,7 +30,7 @@ async function responsiveTest(){
     const card=id=>doc.querySelector('#galleryGrid [data-product="'+id+'"]');
     const open=async()=>{
       click($('previewAll'));
-      await until(()=>$('allAccessories').open&&!$('selectCopies').disabled,'preview '+$('galleryHint').textContent);
+      await until(()=>$('allAccessories').open&&!$('selectCopies').disabled,'preview');
       ok(doc.querySelectorAll('#galleryGrid canvas').length===9,'missing products');
       ok(doc.querySelector('[data-fit=smart]').getAttribute('aria-pressed')==='true','default fit')
     };
@@ -87,6 +87,7 @@ async function responsiveTest(){
     click($('redo'));ok($('text').value==='Orlando 2026','redo');
     output.textContent='PASS six layouts, photo upload, Smart Fit, nine previews, selective copy, replacement and undo'
   }catch(e){output.textContent='FAIL '+e.message+' '+e.stack?.split('\n')[1]}
+  await fetch('/result',{method:'POST',body:output.textContent})
 }
 
 const routes=new Map([
@@ -104,21 +105,37 @@ for(const path of ['v20/text-fonts.js','v20/transfer-account-draft.js','accessor
   ...['studio','gallery','smart-fit','catalog','art','photo','order','navigation','drinkware'].map(n=>'accessories/'+n+'.js')]){
   routes.set('/'+path,await file(path))
 }
+let complete;
+const result=new Promise(resolve=>{complete=resolve});
 const server=createServer((req,res)=>{
+  if(req.method==='POST'&&req.url==='/result'){
+    let message='';
+    req.on('data',s=>message+=s);
+    req.on('end',()=>{res.end('ok');complete(message)});
+    return
+  }
   const path=req.url.split('?')[0];
   if(!routes.has(path)){res.writeHead(404);res.end();return}
   const type={js:'text/javascript',css:'text/css',ttf:'font/ttf',png:'image/png'}[path.split('.').at(-1)]||'text/html';
-  res.writeHead(200,{'content-type':type,'Content-Security-Policy':"default-src 'self'; connect-src 'none'; img-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'"});
+  res.writeHead(200,{'content-type':type,'Content-Security-Policy':"default-src 'self'; connect-src 'self'; img-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'"});
   res.end(routes.get(path))
 });
 const profile=await mkdtemp(join(tmpdir(),'accessory-ci-'));
 try{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  const {stdout}=await promisify(execFile)(process.env.CHROME_BIN||'google-chrome',[
+  // Use real frames. Chrome virtual time can skip the animation frames used
+  // to spread thumbnail rendering across multiple paints on mobile.
+  const chrome=spawn(process.env.CHROME_BIN||'google-chrome',[
     '--headless','--disable-gpu','--disable-background-networking','--disable-extensions','--disable-sync',
-    '--no-first-run','--user-data-dir='+profile,'--window-size=1280,1100','--virtual-time-budget=25000',
-    '--dump-dom','http://127.0.0.1:'+server.address().port
-  ],{timeout:60000,maxBuffer:2e6});
-  const message=stdout.match(/<output>([^<]*)<\/output>/)?.[1]||'fixture did not load';
-  assert.match(message,/^PASS /);console.log(message)
+    '--no-first-run','--user-data-dir='+profile,'--window-size=1280,1100',
+    'http://127.0.0.1:'+server.address().port
+  ],{stdio:'ignore',timeout:60000});
+  const done=once(chrome,'exit');
+  try{
+    const message=await Promise.race([result,done.then(([code])=>'fixture stopped '+code)]);
+    assert.match(message,/^PASS /);console.log(message)
+  }finally{
+    if(chrome.exitCode===null&&!chrome.signalCode)chrome.kill();
+    await done
+  }
 }finally{server.close();await rm(profile,{recursive:true,force:true,maxRetries:3})}
