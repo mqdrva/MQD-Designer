@@ -2788,3 +2788,23 @@ async function templateFieldEdit(fieldId,value){
  }
  activeZone=field.zone;activeLayerId=l.id;renderAll();
 }
+
+// Only the standard customer editor has this entry. Never export the mockup or hidden layers.
+if(document.getElementById('accessoryEntry')){
+  Promise.all([import('./accessory-bridge.js'),import('./template-contract.js')]).then(([{connectShirtArtwork,trimPrint},{remainingTemplateFields}])=>{
+    connectShirtArtwork(()=>{
+      const payload=designJSON();
+      if(payload?.design?.template?.demo||remainingTemplateFields(payload).length)return [];
+      const choices=[];
+      const layer=activeLayer();
+      const render=(zone,filter)=>trimPrint(makeCleanZoneArtworkCanvas(zone,3000,{flat:true,layerFilter:filter}));
+      if(layer&&layer.visible!==false&&['text','image'].includes(layer.type))
+        choices.push({label:'Selected layer · '+activeZone,file:()=>render(activeZone,l=>l.id===layer.id)});
+      for(const zone of [...new Set([activeZone,...product.zones])]){
+        const layers=zoneState(zone,true).layers.filter(l=>l.visible!==false);
+        if(layers.length)choices.push({label:zone+' · All visible artwork',file:()=>render(zone)});
+      }
+      return choices;
+    });
+  });
+}

@@ -1,3 +1,4 @@
+import {accessoryProductionZip} from './accessory-production.js';
 import {renderTransferMeasurements,transferProductionZip} from './transfer-production-package.js?v=custom-sublimation';
 import {makeGameProductionPackage} from '/shirt-games/production.js';
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/+esm';
@@ -86,7 +87,7 @@ function renderSavedDesign(saved){
 function metadataButton(label,filename,data){const button=document.createElement('button');button.type='button';button.className='file-button';button.textContent=label;button.onclick=()=>downloadJSON(filename,data);return button;}
 function renderAssets(detail){
   const host=$('assetGroups');host.innerHTML='';const assets=detail.assets||[],zoneFiles=assets.filter(a=>a.layer_type==='zone'),artwork=assets.filter(a=>a.layer_type==='image'),textAssets=assets.filter(a=>a.layer_type==='text');
-  $('zoneFallback').classList.toggle('hidden',isEverydayOrder(detail)||detail.order?.design_json?.range==='transfers'||zoneFiles.length>0);
+  $('zoneFallback').classList.toggle('hidden',isEverydayOrder(detail)||['accessories','transfers'].includes(detail.order?.design_json?.range)||zoneFiles.length>0);
   const addGroup=(title,rows)=>{if(!rows.length)return;const group=document.createElement('section');group.className='asset-group';const h=document.createElement('h4');h.textContent=title;const list=document.createElement('div');list.className='asset-list';for(const asset of rows){const row=document.createElement('div');row.className='asset-row';const label=document.createElement('span');label.textContent=`${asset.zone_name}${asset.original_filename?' · '+asset.original_filename:''}`;row.appendChild(label);if(asset.download_url){const a=document.createElement('a');a.href=asset.download_url;a.target='_blank';a.rel='noopener';a.textContent='Download';row.appendChild(a);}else{row.appendChild(metadataButton('Download JSON',`${safePart(asset.zone_name)}-${safePart(asset.layer_id||asset.layer_type)}.json`,asset.metadata||asset));}list.appendChild(row);}group.append(h,list);host.appendChild(group);};
   addGroup('Captured zone files',zoneFiles);addGroup('Garment previews',assets.filter(a=>a.layer_type==='mockup-view'));addGroup('Original artwork',artwork);addGroup('Text / layer metadata',textAssets);
   if(detail.order?.mockup_url){const group=document.createElement('section');group.className='asset-group';const h=document.createElement('h4');h.textContent='Mockup';const row=document.createElement('div');row.className='asset-row';const label=document.createElement('span');label.textContent=isEverydayOrder(detail)?'Everyday front preview PNG':'Customer 3D mockup PNG';const a=document.createElement('a');a.href=detail.order.mockup_url;a.target='_blank';a.rel='noopener';a.textContent='Download';row.append(label,a);group.append(h,row);host.prepend(group);}
@@ -121,8 +122,8 @@ function renderDetail(detail){
   currentDetail=detail;const order=detail.order||{};$('detailLoading').classList.add('hidden');$('detailContent').classList.remove('hidden');$('detailContent').classList.remove('loading');$('orderOverlay').classList.remove('loading');document.querySelector('.drawer')?.classList.remove('loading');text($('detailTitle'),order.order_number||'Order');text($('detailSubtitle'),`${order.is_test===true?'TEST ORDER · ':''}${STATUS_LABELS[order.ui_status]||order.ui_status||'New'} · ${order.product_name||'Custom garment'}`);
   const img=$('mockupImage'),missing=$('mockupMissing');if(order.mockup_url){img.src=order.mockup_url;img.classList.remove('hidden');missing.classList.add('hidden');}else{img.removeAttribute('src');img.classList.add('hidden');missing.classList.remove('hidden');}
   const transferLayout=order.design_json?.transfers;
-  text($('itemHeading'),transferLayout?'Transfers':'Garments');
-  $('downloadColors')?.closest('.detail-section')?.classList.toggle('hidden',Boolean(transferLayout)||isEverydayOrder(detail));
+  text($('itemHeading'),order.design_json?.range==='accessories'?'Accessories':transferLayout?'Transfers':'Garments');
+  $('downloadColors')?.closest('.detail-section')?.classList.toggle('hidden',Boolean(transferLayout)||order.design_json?.range==='accessories'||isEverydayOrder(detail));
   const paymentLocked=order.payment_confirmed===false||!!order.payment_review_reason;const locked=order.is_test===true||paymentLocked;
   $('paymentFulfillmentNotice')?.classList.toggle('hidden',!paymentLocked);
   const status=$('detailStatus'),carrier=$('detailCarrier'),tracking=$('detailTracking'),save=$('saveOrderUpdate');
@@ -145,10 +146,18 @@ async function saveOrderUpdate(){
   finally{button.disabled=false;button.textContent=old;}
 }
 async function downloadProductionZip(){
-  if(!currentDetail||(!isEverydayOrder(currentDetail)&&!window.JSZip))return;const button=$('downloadProductionZip'),old=button.textContent;button.disabled=true;button.textContent='Building ZIP…';
+  if(!currentDetail)return;
+  // Accessory packages use the bundled ZIP writer and work without the CDN.
+  if(currentDetail.order?.design_json?.range!=='accessories'&&!isEverydayOrder(currentDetail)&&!window.JSZip)return;
+  const button=$('downloadProductionZip'),old=button.textContent;button.disabled=true;button.textContent='Building ZIP…';
   try{
     if(currentDetail.order?.design_json?.range==='shirt-games'){
       await requireAdminMfa(supabase);const {data}=await supabase.auth.getSession();const response=await fetch(SUPABASE_URL+'/functions/v1/mqd-shirt-games',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,apikey:SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},body:JSON.stringify({route:'owner',body:{action:'detail',orderId:currentDetail.order.design_json.gameDraftId}})});const detail=await response.json();if(!response.ok)throw Error(detail.error||'Game production access denied');const result=await makeGameProductionPackage(detail);downloadBlob(safePart(currentDetail.order.order_number)+'-manufacturing.zip',result.blob);return;
+    }
+    if(currentDetail.order.design_json?.range==='accessories'){
+      const blob=await accessoryProductionZip(currentDetail,fetchBlob);
+      downloadBlob(safePart(currentDetail.order.order_number)+'-accessory.zip',blob);
+      return;
     }
     if(currentDetail.order.design_json?.range==='transfers'){const blob=await transferProductionZip(currentDetail,fetchBlob);downloadBlob(safePart(currentDetail.order.order_number)+'-transfers.zip',blob);return;}
     if(isEverydayOrder(currentDetail)){const blob=await everydayProductionZip(currentDetail,fetchBlob);downloadBlob(`${safePart(currentDetail.order.order_number)}-production.zip`,blob);return;}

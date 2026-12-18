@@ -428,3 +428,24 @@ installTryOn(async () => {
   }
   return new Promise(resolve=>frame.toBlob(resolve,'image/png'));
 }, $('downloadPreview').parentElement);
+
+if(document.getElementById('accessoryEntry')){
+  Promise.all([import('./accessory-bridge.js'),import('./everyday-layers.js')]).then(([{connectShirtArtwork},{printArtwork}])=>{
+    connectShirtArtwork(()=>{
+      const choices=[];
+      for(const side of [...new Set([view,...VIEWS])]){
+        const art=draft.artwork[side],zone=zoneFor(draft,side);
+        if(!artworkLayers(art).length)continue;
+        choices.push({label:zone.label+' · Print artwork',file:()=>printArtwork(art,side,{zone,accessoryCopy:true})});
+        if(art.file&&art.texts?.length)choices.push({label:zone.label+' · Image only',file:()=>art.file});
+      }
+      return choices;
+    });
+  });
+  window.addEventListener('storage',event=>{
+    if(event.key==='mqd-cart'){
+      const items=JSON.parse(event.newValue||'[]');
+      $('everydayHeaderCart').textContent='Cart ('+items.reduce((sum,item)=>sum+Number(item.totalQuantity||1),0)+')';
+    }
+  });
+}

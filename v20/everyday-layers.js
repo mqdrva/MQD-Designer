@@ -34,10 +34,14 @@ export async function loadTextFonts(art) {
   if (!document.fonts?.load) return;
   await Promise.all((art?.texts || []).map(text => document.fonts.load(`${text.italic ? 'italic ' : ''}${text.bold ? '700' : '400'} 100px "${text.font}"`)));
 }
-export async function printArtwork(art, view, { makeCanvas = () => document.createElement('canvas'), bitmap = createImageBitmap, zone } = {}) {
+export async function printArtwork(art, view, { makeCanvas = () => document.createElement('canvas'), bitmap = createImageBitmap, zone, accessoryCopy = false } = {}) {
   if (!art.texts?.length && !imageClipped(art, zone)) return art.file;
   await loadTextFonts(art);
-  const bounds = artworkBounds(art, zone), canvas = makeCanvas(), dpi = 300;
+  const bounds = artworkBounds(art, zone), canvas = makeCanvas();
+  // Render editable text directly at the canvas print resolution. Never inflate an
+  // uploaded bitmap or alter the original shirt production file.
+  const edge = Math.max(bounds.width, bounds.height);
+  const dpi = accessoryCopy && !art.file && edge > 0 ? Math.max(300, 3600 / edge) : 300;
   canvas.width = Math.ceil(bounds.width * dpi); canvas.height = Math.ceil(bounds.height * dpi);
   const ctx = canvas.getContext('2d');
   for (const layer of artworkLayers(art)) {
