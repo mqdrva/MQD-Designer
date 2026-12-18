@@ -57,6 +57,27 @@
     },
     {
       "src": "/",
+      "missing": [
+        { "type": "query", "key": "product" },
+        { "type": "query", "key": "design" },
+        { "type": "query", "key": "template" },
+        { "type": "query", "key": "templateVersion" },
+        { "type": "query", "key": "everydayPreview" },
+        { "type": "query", "key": "mqdCapture" },
+        { "type": "query", "key": "mqdAccountReturn" },
+        { "type": "query", "key": "owner" },
+        { "type": "query", "key": "openCart" },
+        { "type": "query", "key": "mqdStripeTest" },
+        { "type": "query", "key": "ai-test" },
+        { "type": "query", "key": "tour" },
+        { "type": "query", "key": "code" },
+        { "type": "query", "key": "error" },
+        { "type": "query", "key": "error_description" }
+      ],
+      "dest": "/home-share.html"
+    },
+    {
+      "src": "/",
       "dest": "/custom-apparel.html"
     },
     {
@@ -101,7 +122,7 @@
       "destination": "/team-2d.html"
     }
   ],
-  "buildCommand": "npm run build:mappings",
+  "buildCommand": "npm run build:mappings && node scripts/build-home-share.mjs",
   "outputDirectory": ".",
   "git": {
     "deploymentEnabled": {

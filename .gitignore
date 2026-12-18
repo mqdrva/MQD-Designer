@@ -1,5 +1,6 @@
 node_modules/
 .cache/
+/home-share.html
 
 # Private owner QA downloads
 outputs/hosted-owner-proofs/
