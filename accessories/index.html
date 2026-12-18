@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Custom accessories | MyMerchNow</title>
-<link rel="stylesheet" href="./studio.css?v=phone1">
+<link rel="stylesheet" href="./studio.css?v=all1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter&family=Roboto&family=Open+Sans&family=Lato&family=Montserrat&family=Poppins&family=Oswald&family=Raleway&family=Merriweather&family=Playfair+Display&family=Nunito&family=Ubuntu&family=PT+Sans&family=Source+Sans+3&family=Noto+Sans&family=Noto+Serif&family=Rubik&family=Work+Sans&family=DM+Sans&family=Manrope&family=Bebas+Neue&family=Anton&family=Archivo&family=Cabin&family=Karla&family=Mulish&family=Quicksand&family=Fira+Sans&family=Hind&family=Arvo&family=Bitter&family=Libre+Baskerville&family=Libre+Franklin&family=Josefin+Sans&family=Exo+2&family=Barlow&family=Barlow+Condensed&family=Fjalla+One&family=Titillium+Web&family=Yanone+Kaffeesatz&family=Abril+Fatface&family=Lobster&family=Pacifico&family=Dancing+Script&family=Permanent+Marker&family=Caveat&family=Cinzel&family=Cormorant+Garamond&family=Space+Grotesk&family=League+Spartan&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Amatic+SC&family=Archivo+Black&family=Baloo+2&family=Bangers&family=Berkshire+Swash&family=Black+Ops+One&family=Boogaloo&family=Bowlby+One+SC&family=Bungee&family=Bungee+Inline&family=Bungee+Shade&family=Changa+One&family=Chewy&family=Comfortaa&family=Concert+One&family=Cookie&family=Courgette&family=Creepster&family=Fredoka&family=Fugaz+One&family=Graduate&family=Gravitas+One&family=Great+Vibes&family=Indie+Flower&family=Kaushan+Script&family=Lilita+One&family=Luckiest+Guy&family=Marck+Script&family=Mochiy+Pop+One&family=Monoton&family=Orbitron&family=Passion+One&family=Paytone+One&family=Press+Start+2P&family=Righteous&family=Rock+Salt&family=Russo+One&family=Sacramento&family=Saira+Condensed&family=Satisfy&family=Shadows+Into+Light&family=Sigmar&family=Special+Elite&family=Staatliches&family=Teko&family=Ultra&family=Yellowtail&family=Zeyada&display=swap" rel="stylesheet">
@@ -31,6 +31,11 @@
 <nav id="products" aria-label="Choose a product"></nav>
 <div class="studio">
 <section class="visual" id="productPreview" aria-label="Product preview">
+<div id="copyReview" hidden>
+<button id="copyBack" type="button">Original</button>
+<strong id="copyName" role="status"></strong>
+<button id="copyNext" type="button">Next →</button>
+</div>
 <div class="toolbar"><span id="mode"></span><div id="tabs" class="choices"><button data-mode="preview">Preview</button><button data-mode="edit">Edit design</button></div></div>
 <div id="stage"><canvas id="proof" tabindex="0" aria-describedby="guide" aria-label="Personalized product"></canvas></div>
 <div class="bottom">
@@ -51,6 +56,9 @@
 <button id="fit">Fit</button><button id="fill">Fill</button>
 </div>
 <div id="guide"></div>
+<button id="previewAll" type="button" aria-haspopup="dialog" aria-controls="allAccessories">
+<svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="2" width="6" height="6" rx="1.4"/><rect x="12" y="2" width="6" height="6" rx="1.4"/><rect x="2" y="12" width="6" height="6" rx="1.4"/><rect x="12" y="12" width="6" height="6" rx="1.4"/></svg>
+Preview on All Accessories</button>
 </div>
 </section>
 <section class="editor">
@@ -108,6 +116,28 @@
 </section></div>
 <footer id="shopFoot">Save your preview before closing or refreshing this tab.</footer>
 </main>
+<dialog id="allAccessories" aria-labelledby="galleryTitle" aria-describedby="galleryHint">
+<div class="gallery-head">
+<div class="row"><h2 id="galleryTitle">Preview on All Accessories</h2>
+<button id="galleryClose" type="button" aria-label="Close previews" autofocus>×</button></div>
+<div class="choices" id="copyModes" role="group" aria-label="Fit on new accessories">
+<button type="button" data-fit="smart" aria-pressed="true">Smart Fit</button>
+<button type="button" data-fit="fill" aria-pressed="false">Fill Product</button>
+</div>
+<p id="galleryHint" role="status"></p>
+</div>
+<div id="galleryGrid" role="group" aria-label="Choose accessories for your design"></div>
+<div class="gallery-actions">
+<button type="button" class="link" id="selectCopies">Select all</button>
+<button type="button" class="primary" id="copySelected" disabled>Choose products</button>
+</div>
+</dialog>
+<dialog id="replaceCopies" aria-labelledby="replaceTitle" aria-describedby="replaceList">
+<h2 id="replaceTitle">Replace existing designs?</h2>
+<p id="replaceList"></p>
+<p>You can undo the copy on each product. Items in your cart stay the same.</p>
+<div class="row"><button type="button" id="keepCopies" autofocus>Go back</button><button type="button" class="primary" id="confirmCopies">Replace &amp; copy</button></div>
+</dialog>
 <dialog id="everydayAccountDialog" aria-labelledby="transferAccountTitle">
 <div class="transfer-account-heading"><h2 id="transferAccountTitle">Your MyMerchNow account</h2><button type="button" id="everydayAccountClose">Close</button></div>
 <p id="everydayAccountEmail"></p><p id="everydayAccountMessage" role="status"></p>
@@ -121,5 +151,5 @@
 <ul id="everydayOrders" aria-label="Your paid MyMerchNow orders"></ul>
 </dialog>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
-<script type="module" src="./studio.js?v=phone1"></script>
+<script type="module" src="./studio.js?v=all1"></script>
 </body></html>

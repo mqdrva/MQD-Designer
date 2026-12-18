@@ -125,7 +125,9 @@ const tests=[
   ['face-mask-surface.mjs',modelPaths.get('mask')],
   ['hat-surface.mjs',modelPaths.get('hat')],
   ['drawstrings.mjs'],
-  ['hat-storefront-surface.mjs']
+  ['hat-storefront-surface.mjs'],
+  ['accessories-smart-fit.mjs'],
+  ...(process.env.GITHUB_ACTIONS==='true'||process.env.CHROME_BIN?[['accessories-mobile.mjs']]:[]),
 ];
 
 function run([name,...args]){

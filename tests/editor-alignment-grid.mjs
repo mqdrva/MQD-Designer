@@ -5,7 +5,14 @@ import {createCanvas} from '@napi-rs/canvas';
 import {GARMENT_MAPPING} from '../v20/garment-mapping-catalog.js';
 
 const section=(s,name)=>s.split('// @mapping-begin '+name+'\n')[1].split('\n// @mapping-end '+name)[0];
-const pixels=c=>Buffer.from(c.getContext('2d').getImageData(0,0,c.width,c.height).data.buffer);
+// These equality checks use distinct canvases with no intervening redraw.
+// Compare every RGBA byte in place instead of allocating four large snapshots
+// per case. The point and canvas-state checks still use getImageData.
+const pixels=c=>{
+  const data=c.data();
+  assert.equal(data.length,c.width*c.height*4);
+  return data
+};
 const pixel=(c,x,y)=>Array.from(c.getContext('2d').getImageData(Math.round(x),Math.round(y),1,1).data);
 let cases=0,zones=0;
 for(const host of ['editor.js','shop-editor.js']){
