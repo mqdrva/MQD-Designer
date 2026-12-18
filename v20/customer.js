@@ -1,3 +1,4 @@
+import {accessoryRate} from '../accessories/catalog.js';
 import {cartLineTotals,isTransfer} from './transfers-cart.js';
 import {remainingTemplateFields} from './template-contract.js';
 import {loadSelectedTemplate} from './template-designer.js';
@@ -179,7 +180,7 @@ function migratePriceVersion(){
   if(current!==MQD_PRICE_VERSION){
     // Everyday quotes have their own server-validated price version.
     let everydayItems=[];
-    try{const items=JSON.parse(localStorage.getItem('mqd-cart')||'[]');if(Array.isArray(items))everydayItems=items.filter(item=>['dtf-sheet','sublimation-square'].includes(item?.productId)||item?.range==='everyday'&&['everyday-tshirt','everyday-long-sleeve','everyday-hoodie','everyday-polo'].includes(item.productId));}catch{}
+    try{const items=JSON.parse(localStorage.getItem('mqd-cart')||'[]');if(Array.isArray(items))everydayItems=items.filter(item=>item?.range==='accessories'||['dtf-sheet','sublimation-square','sublimation-all-over'].includes(item?.productId)||item?.range==='everyday'&&['everyday-tshirt','everyday-long-sleeve','everyday-hoodie','everyday-polo'].includes(item.productId));}catch{}
     if(everydayItems.length)localStorage.setItem('mqd-cart',JSON.stringify(everydayItems));
     else localStorage.removeItem('mqd-cart');
     localStorage.setItem('mqd-price-version',MQD_PRICE_VERSION);
@@ -568,6 +569,9 @@ function saveCart(items){
   localStorage.setItem('mqd-cart',JSON.stringify(items));
   localStorage.removeItem('mqd-checkout-request');
 }
+window.addEventListener('storage',event=>{
+  if(event.key==='mqd-cart'){updateCartButton();renderCart()}
+});
 function updateCartButton(){const b=$('cartButton');if(!b)return;const count=cartItems().reduce((n,x)=>n+(Number(x.totalQuantity)||1),0);b.textContent='Cart ('+count+')';}
 
 async function submitDesignToBackend(payload,{retry=false,mockup=null}={}){
@@ -774,8 +778,9 @@ function closeCart(){
 function cartTotals(items=cartItems()){
   const quantity=items.reduce((sum,item)=>sum+(Number(item.totalQuantity)||1),0);
   const subtotal=cartLineTotals(items).reduce((sum,cents)=>sum+cents,0)/100;
-  const shipping=items.length?shippingCentsForQuantity(quantity)/100:0;
-  const shippingTier=quantity<=9?'1–9 items':quantity<=19?'10–19 items':'20+ items';
+  const smallRate=accessoryRate(items.map(item=>item.productId));
+  const shipping=items.length?(smallRate??shippingCentsForQuantity(quantity))/100:0;
+  const shippingTier=smallRate?'Magnets and keychains':quantity<=9?'1–9 items':quantity<=19?'10–19 items':'20+ items';
   return {quantity,subtotal,shipping,shippingTier,total:subtotal+shipping};
 }
 
