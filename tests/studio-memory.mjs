@@ -33,12 +33,12 @@ export function memory(){
     }
   }
   const client={from:query,rpc:async()=>({data:true}),storage:{from:bucket=>({
-    upload:async()=>({error:null}),remove:async()=>({error:null}),
+    upload:async(key,blob)=>{await store.put(key,blob);return {error:null}},remove:async()=>({error:null}),
     download:async k=>({data:bucket===bucketName?await store.read(k):null}),
     createSignedUrl:async k=>({data:{signedUrl:k}})
   })}}
   const config={SUPABASE_URL:'https://invalid.local',SUPABASE_SERVICE_ROLE_KEY:'test-only',
     MQD_EVERYDAY_PRICING:fs.readFileSync(new URL('../config/everyday-pricing.example.json',import.meta.url),'utf8')}
   const deps={createClient:()=>client,env:k=>config[k]}
-  return {orders,objects,store,client,render:service(store),transfer:transferHandler(deps),everyday:everydayHandler(deps)}
+  return {orders,assets:tables.mqd_order_assets,objects,store,client,render:service(store),transfer:transferHandler(deps),everyday:everydayHandler(deps)}
 }

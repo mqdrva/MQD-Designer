@@ -75,7 +75,7 @@
         { "type": "query", "key": "error" },
         { "type": "query", "key": "error_description" }
       ],
-      "dest": "/home-share.html"
+      "dest": "/api/home-share"
     },
     {
       "src": "/",
@@ -123,7 +123,7 @@
       "destination": "/team-2d.html"
     }
   ],
-  "buildCommand": "npm run build:mappings && node scripts/build-home-share.mjs",
+  "buildCommand": "npm run build:mappings",
   "outputDirectory": ".",
   "git": {
     "deploymentEnabled": {
@@ -135,6 +135,7 @@
     }
   },
   "functions": {
+    "api/home-share.js": { "includeFiles": "custom-apparel.html" },
     "api/studio.js": { "maxDuration": 120 },
     "api/print-shop-share.js": {
       "includeFiles": "{shop-2d.html,shop-3d.html}"
