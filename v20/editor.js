@@ -2484,6 +2484,10 @@ initTextFonts();
 $('productSelect').onchange=e=>{
   if(e.target.value==='hat'&&!ownerMode){
     e.target.value=product.id;
+    if(mobileEditorView()){
+      location.assign('/hats');
+      return;
+    }
     window.open('/hats','_blank','noopener');
     return;
   }

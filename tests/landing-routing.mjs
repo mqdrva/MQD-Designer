@@ -43,3 +43,25 @@ assert(config.rewrites.some(r=>r.source==='/teams/:team/3d'&&r.destination==='/t
 assert(config.rewrites.some(r=>r.source==='/shops/:shop'&&r.destination==='/shop-2d.html'));
 console.log('PASS: landing route, CTA, campaign links, auth, cart, owner, production captures and AI returns.');
 console.log('PASS: public service signup links, trailing slashes and preserved private business designers.');
+
+const editor=fs.readFileSync('v20/editor.js','utf8');
+const productChange=editor.match(/\$\('productSelect'\)\.onchange=e=>\{[\s\S]*?\n\};/)?.[0];
+assert(productChange,'Expected the garment picker change handler');
+for(const [mobile,ownerMode,value,expected] of [
+ [true,false,'hat',[['navigate','/hats']]],
+ [false,false,'hat',[['open','/hats','_blank','noopener']]],
+ [true,true,'hat',[['select','hat']]],
+ [true,false,'hoodie',[['select','hoodie']]]
+]){
+ const picker={value},actions=[];
+ vm.runInNewContext(productChange,{
+  $:()=>picker,ownerMode,product:{id:'short-sleeve'},mobileEditorView:()=>mobile,
+  location:{assign:path=>actions.push(['navigate',path])},
+  window:{open:(...args)=>{actions.push(['open',...args]);return null;}},
+  selectProduct:id=>actions.push(['select',id])
+ });
+ picker.onchange({target:picker});
+ assert.deepEqual(actions,expected);
+ assert.equal(picker.value,value==='hat'&&!ownerMode?'short-sleeve':value);
+}
+console.log('PASS: the Hat choice opens in the same tab on mobile and keeps the desktop and owner routes.');
