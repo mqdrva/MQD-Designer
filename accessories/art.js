@@ -1,4 +1,29 @@
-import {dimensions,panels,wrapGeometry,panelCap,isMugWrap} from './catalog.js';
+import {dimensions,panels,wrapGeometry,panelCap,isMugWrap} from './catalog.js?v=metal1';
+// Browsers normally tag PNGs at 96 ppi. Write actual panel density without
+// re-encoding the image or changing even one print pixel.
+export async function metalDensity(png){
+  const scale=5906; // pixels per meter, 150 ppi rounded to the nearest integer
+  const chunk=new Uint8Array(21),dv=new DataView(chunk.buffer);
+  dv.setUint32(0,9);dv.setUint32(4,0x70485973); // pHYs
+  dv.setUint32(8,scale);dv.setUint32(12,scale);chunk[16]=1;
+  let crc=0xffffffff;
+  for(const byte of chunk.subarray(4,17)){
+    crc^=byte;
+    for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+  }
+  dv.setUint32(17,crc^0xffffffff);
+  let pos=33;
+  while(pos+12<=png.size){
+    const header=new DataView(await png.slice(pos,pos+8).arrayBuffer());
+    const size=header.getUint32(0),type=header.getUint32(4);
+    if(type===0x70485973||type===0x49444154){
+      const end=type===0x70485973?pos+size+12:pos;
+      return new Blob([png.slice(0,pos),chunk,png.slice(end)],{type:'image/png'})
+    }
+    pos+=size+12
+  }
+  throw Error('Could not prepare the metal print. Please try again.')
+}
 export function accessoryFamily(name){
   return name==='Impact'?'Impact, Anton, sans-serif':'"'+name+'", sans-serif'
 }
@@ -101,8 +126,35 @@ function puzzle(g,w,h){
     }g.lineWidth=Math.max(.8,w/440);g.strokeStyle='#23324288';g.stroke();g.restore()
   }
 }
-export function board(g,s,art,W,H,edit=false){
-  let id=s.p.id, ratio=art.width/art.height, key=id==='keychain',angle=edit?0:s.angle;
+// Render specular highlights in panel coordinates. They follow the viewing angle,
+// never the customer's image, so neither the print nor the editing surface gets glare.
+function metalSurface(g,w,h,angle,light){
+  const x=-w/2,y=-h/2,u=Math.min(w,h);
+  const gradient=(x1,y1,x2,y2,stops)=>{
+    const paint=g.createLinearGradient(x1,y1,x2,y2);
+    for(const [at,color] of stops)paint.addColorStop(at,color);
+    return paint
+  };
+  g.fillStyle=gradient(x,y,-x,-y,[
+    [0,'#233c5b29'],[.26,'#7d99ac0c'],[.47,'#ffffff00'],[.78,'#172f4d0d'],[1,'#0c203a35']]);
+  g.fillRect(x,y,w,h);
+  // A bank of diffuse strip lights, with a narrow catchlight at the polished edge.
+  const sweep=(angle*.33+light)*w, tilt=.43+angle*.08;
+  const span=(w+h*tilt)/(1+tilt*tilt);
+  g.fillStyle=gradient(x+sweep,y,x+sweep+span,y+tilt*span,[
+    [0,'#e1f4ff00'],[.085,'#daeaff28'],[.14,'#ffffff60'],[.144,'#ffffff0b'],
+    [.159,'#ffffff05'],[.164,'#ffffff61'],[.2,'#ffffff39'],[.303,'#ffffff1d'],
+    [.337,'#ffffff49'],[.341,'#ffffff03'],[.45,'#ffffff00'],[.75,'#ffffff00'],
+    [.812,'#e6f5ff0c'],[.853,'#effaff34'],[.86,'#ffffff03'],[1,'#fff0']]);
+  g.fillRect(x,y,w,h);
+  const edge=Math.max(1,u*.0045);
+  g.lineWidth=edge;
+  g.strokeStyle=gradient(x,y,-x,-y,[
+    [0,'#788591'],[.12,'#ffffff'],[.31,'#f1f7ff'],[.47,'#899299'],[.77,'#ffffff'],[1,'#707c8c']]);
+  g.strokeRect(x+edge/2,y+edge/2,w-edge,h-edge);
+}
+export function board(g,s,art,W,H,edit=false,light=0){
+  let id=s.p.id, metal=id==='metal', ratio=metal?dimensions(s)[0]/dimensions(s)[1]:art.width/art.height, key=id==='keychain',angle=edit?0:s.angle;
   const partial=edit&&isMugWrap(s);
   const factor=partial ? .84*dimensions(s)[1]/s.p.bodyHeight : key&&!edit ? .68 : .84;
   const w=Math.min(W*.85*(partial?dimensions(s)[0]/(2*Math.PI*s.p.radius):1),H*factor*ratio),h=w/ratio;
@@ -110,8 +162,13 @@ export function board(g,s,art,W,H,edit=false){
   const face={x:cx-w/2,y:cy-h/2,w,h};
   g.save();g.translate(cx,cy);
   if(!edit){
-    let deep=w*({canvas:.065,mousepad:.016,magnet:.02,slate:.046,keychain:.039,puzzle:.01}[id]||.01);
-    g.transform(angle?.86:1,-angle*.105,0,1,-angle*deep/2,0);
+    let deep=metal?Math.max(1,Math.min(w,h)*.009):w*({canvas:.065,mousepad:.016,magnet:.02,slate:.046,keychain:.039,puzzle:.01}[id]||.01);
+    g.transform(angle?.86:1,-angle*(metal?.065:.105),0,1,-angle*deep/2,0);
+    let rim;
+    if(metal){
+      rim=g.createLinearGradient(0,-h/2,0,h/2);
+      ['#5e6873','#cbd5db','#f5fbff','#83919b','#313e4d','#c4d1d9','#546173'].forEach((c,i)=>rim.addColorStop(i/6,c));
+    }
     if(key){
       g.strokeStyle='#828b96';g.lineWidth=w*.027;g.beginPath();g.arc(0,-h*.61,w*.135,0,tau);g.stroke();
       g.strokeStyle='#eaf1f6';g.lineWidth=w*.01;g.stroke()
@@ -119,7 +176,7 @@ export function board(g,s,art,W,H,edit=false){
     for(let i=Math.ceil(deep);i>=1;i--){
       g.save();g.translate(angle*i,i*.35);
       if(i===Math.ceil(deep)){g.shadowColor='#10182848';g.shadowBlur=w*.065;g.shadowOffsetY=w*.055}
-      shape(g,id,w,h,true);g.fillStyle=['slate','mousepad','magnet'].includes(id)?'#272a30':'#b3bac5';g.fill('evenodd');g.restore()
+      shape(g,id,w,h,true);g.fillStyle=metal?rim:['slate','mousepad','magnet'].includes(id)?'#272a30':'#b3bac5';g.fill('evenodd');g.restore()
     }
     if(id==='slate'){shape(g,id,w,h,true);g.fillStyle='#33353a';g.fill()}
   }
@@ -130,6 +187,7 @@ export function board(g,s,art,W,H,edit=false){
   if(edit){g.fillStyle='white';g.fillRect(-w/2,-h/2,w,h)}
   shape(g,id,w,h);g.save();g.clip('evenodd');g.fillStyle='white';g.fillRect(-w/2,-h/2,w,h);
   g.drawImage(art,-w/2,-h/2,w,h);
+  if(!edit&&metal)metalSurface(g,w,h,angle,light);
   if(!edit&&id==='puzzle')puzzle(g,w,h);
   g.restore();
   if(edit){

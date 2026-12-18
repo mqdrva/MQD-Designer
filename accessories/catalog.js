@@ -6,7 +6,9 @@ export const products = [
   {id:'keychain', shippingGroup:'small', priceCents:999, name:'Keychain', label:'Square', w:2,h:2,hint:'Keep text away from the hole and outer edge.'},
   {id:'mousepad', priceCents:1299, name:'Mouse pad', label:'Custom sublimation', w:8,h:8,hint:'The dark base and rounded corners are shown for reference.'},
   {id:'slate', priceCents:3499, name:'Rock photo slate', label:'Sublimation', displayStand:true,w:8,h:8,hint:'Natural stone edges vary. Keep faces inside the guide.'},
-  {id:'puzzle', priceCents:1999, name:'Personalized puzzle', label:'Basic photo puzzle',w:11,h:15,hint:'Puzzle cuts are illustrative. Your artwork stays in one piece.'}
+  {id:'puzzle', priceCents:1999, name:'Personalized puzzle', label:'Basic photo puzzle',w:11,h:15,hint:'Puzzle cuts are illustrative. Your artwork stays in one piece.'},
+  {id:'metal', shippingGroup:'metal', priceCents:9900, name:'20 × 30 Metal Portrait', label:'Glossy metal', w:20,h:30,
+    hint:'The reflection shows the glossy finish. Choose Edit design to see the flat artwork.'}
 ];
 // A single rate for the eligible order. Null means use the existing shipping policy.
 export function accessoryShippingCents(ids){
@@ -80,22 +82,42 @@ export function mugPrintSpec(s){
 // Both sides of checkout use the same geometry, SKU and price.
 export function printPixels(s){
   const [w,h]=dimensions(s);
-  const dpi=s.p.id==='puzzle'?300:Math.min(300,Math.floor(3600/Math.max(w,h)));
+  const dpi=s.p.id==='metal'?150:s.p.id==='puzzle'?300:Math.min(300,Math.floor(3600/Math.max(w,h)));
   return [Math.round(w*dpi),Math.round(h*dpi)]
 }
 export function accessorySpec(data){
   const {id,quantity,raised,layout,landscape,sample,text,hasImage}=data;
   const p=products.find(x=>x.id===id);
   if(!p||!Number.isInteger(quantity)||quantity<1||quantity>99||typeof raised!=='boolean'||
-    typeof landscape!=='boolean'||(landscape&&!['canvas','puzzle'].includes(id))||layout!==allowedLayout(p,layout))
+    typeof landscape!=='boolean'||(landscape&&!['canvas','puzzle','metal'].includes(id))||layout!==allowedLayout(p,layout))
     throw Error('Check the accessory, finish, layout and quantity.');
   if(sample!==false||typeof hasImage!=='boolean'||typeof text!=='string'||text.length>60||(!hasImage&&!text.trim()))
     throw Error('Replace the sample with your own artwork or text.');
   const unitCents=unitPriceCents(p,raised),s={p,layout,landscape};
-  const name=(id==='tumbler'?'20 oz skinny tumbler':p.name)+(raised?' — Raised Print':'');
+  const name=(id==='tumbler'?'20 oz skinny tumbler':p.name)+(id==='metal'?(landscape?' — Landscape':' — Portrait'):raised?' — Raised Print':'');
   return {id,sku:'accessory-'+id,name,quantity,unitCents,raised,layout,landscape,sample:false,text,hasImage,
-    dimensionsInches:dimensions(s),pixels:printPixels(s),...mugPrintSpec(s)}
+    dimensionsInches:dimensions(s),pixels:printPixels(s),...(id==='metal'?{finish:'Glossy metal',ppi:150}:{}),...mugPrintSpec(s)}
 }
-export function accessoryRate(ids){
-  return accessoryShippingCents(ids.map(id=>typeof id==='string'&&id.startsWith('accessory-')?id.slice(10):null))
+// Count panels across designs and orientations. The server supplies quantities
+// from validated order items. Existing shipment tiers apply only to other goods.
+export function accessoryRate(lines,totalQuantity,standardRate){
+  // Older open tabs send SKU strings only. Preserve their small-parcel quote.
+  if(lines.length && typeof lines[0]==='string')
+    return accessoryShippingCents(lines.map(id=>typeof id==='string'&&id.startsWith('accessory-')?id.slice(10):null));
+  let metal=0;
+  const others=[];
+  for(const row of lines){
+    const id=row?.productId;
+    if(id==='accessory-metal'){
+      const n=Number(row.totalQuantity);
+      if(!Number.isSafeInteger(n)||n<1||n>99)throw Error('Check the metal portrait quantity.');
+      metal+=n
+    }else others.push(typeof id==='string'&&id.startsWith('accessory-')?id.slice(10):null)
+  }
+  const small=accessoryShippingCents(others);
+  if(!metal)return small;
+  const remainder=totalQuantity-metal;
+  if(remainder<0 || (remainder===0)!==(others.length===0))throw Error('Check the cart quantity.');
+  const panels=3000+1500*(metal-1);
+  return panels+(remainder?(small??standardRate(remainder)):0)
 }

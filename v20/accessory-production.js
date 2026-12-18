@@ -16,7 +16,7 @@ export async function accessoryProductionZip({order,assets},fetchBlob){
   const status=order.is_test?'TEST ONLY':order.stripe_payment_status==='paid'?'PAID':'UNPAID';
   entries.push({name:'order.json',data:JSON.stringify({...a,status,orderNumber:order.order_number},null,2)},
     {name:'PRINT-INSTRUCTIONS.txt',data:[status,order.order_number,a.name,'Quantity '+a.quantity,
-    'Layout '+a.layout,a.dimensionsInches.join(' × ')+' inches',a.raised?'Raised Print requested. Prepare relief separately.':'Standard print.',
+    'Layout '+a.layout,a.dimensionsInches.join(' × ')+' inches',a.id==='metal'?'Glossy metal, '+(a.landscape?'landscape':'portrait')+', 150 ppi. The reflection is preview-only.':a.raised?'Raised Print requested. Prepare relief separately.':'Standard print.',
     'Use print.png at the listed size. Preview is for reference only. Check blank, margins, cutouts and orientation before printing.'].join('\n')});
   return makeZip(entries)
 }

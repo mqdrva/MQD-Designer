@@ -1,7 +1,7 @@
 import {TEXT_FONTS} from '../v20/text-fonts.js';
 import {accessoryNavigation} from './navigation.js';
-import {products,priceLabel,unitPriceCents,isMugWrap,mugPrintSpec,dollars,initial,dimensions,panels,printSize,allowedLayout,panelCap} from './catalog.js';
-import {accessoryFamily,accessoryFont,surface,flatArt,previewArt,board,projection} from './art.js';
+import {products,priceLabel,unitPriceCents,isMugWrap,mugPrintSpec,dollars,initial,dimensions,panels,printSize,printPixels,allowedLayout,panelCap} from './catalog.js?v=metal1';
+import {accessoryFamily,accessoryFont,surface,flatArt,previewArt,board,projection,metalDensity} from './art.js?v=metal1';
 import {createViewer} from './drinkware.js';
 const $=id=>document.getElementById(id),proof=$('proof'),stage=$('stage');
 const availableFonts=document.body.id==='standaloneProof'?['Arial','Georgia','Courier New']:TEXT_FONTS;
@@ -71,7 +71,8 @@ function syncText(){
 }
 
 let refreshShop=()=>{};
-let state=drafts[0],art,area,viewer,grab=null,frame,dirty=true;
+const requestedProduct=typeof location==='undefined'?null:new URLSearchParams(location.search).get('product');
+let state=drafts.find(d=>d.p.id===requestedProduct)||drafts[0],art,area,viewer,grab=null,frame,dirty=true;
 // Background color is part of the design, independent of the product blank and text color.
 const palette=[
   ['No fill',null],['White','#ffffff'],['Black','#121212'],['Navy','#13294b'],
@@ -140,9 +141,10 @@ $('backgroundHex').onkeydown=e=>{
 function choose(parent,attr,value){
   for(let b of $(parent).querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset[attr]===String(value)))
 }
-function render(g,s,t,W,H,editing){
+let light=0;
+function render(g,s,t,W,H,editing,reflection=0){
   g.clearRect(0,0,W,H);
-  if(!s.p.round||editing)return board(g,s,t.c,W,H,editing);
+  if(!s.p.round||editing)return board(g,s,t.c,W,H,editing,reflection);
   try{
     if(viewer===undefined)viewer=createViewer();
     if(viewer){
@@ -161,9 +163,9 @@ function draw(){
   if(proof.width!==w||proof.height!==h){proof.width=w;proof.height=h}
   if(dirty){art=state.view==='edit'?flatArt(state):previewArt(state);dirty=false}
   const edit=state.view==='edit';
-  area=render(proof.getContext('2d'),state,art,w,h,edit);
+  area=render(proof.getContext('2d'),state,art,w,h,edit,light);
   overlay(proof.getContext('2d'),dpr);
-  $('mode').textContent=edit?'Print area':state.p.round?(viewer?'3D · Drag to turn':'Drag to turn'):'Angle preview';
+  $('mode').textContent=edit?'Print area':state.p.round?(viewer?'3D · Drag to turn':'Drag to turn'):state.p.id==='metal'?'Glossy metal':'Angle preview';
   proof.setAttribute('aria-label',state.p.name+' '+$('mode').textContent+' '+state.text)
 }
 function redraw(){
@@ -173,7 +175,7 @@ function update(){
   dirty=true;
   const ppi=printSize(state);
   $('quality').className=state.image&&ppi<150?'warn':'';
-  $('quality').textContent=state.image?(ppi+' ppi at sample size'+(ppi<150?' · Low resolution. Try a larger image.':'')):state.sample?'Morales sample logo · Upload your own to replace it.':'PNG, JPG or WebP · Up to 20 MB';
+  $('quality').textContent=state.image?(ppi+(state.p.id==='metal'?' ppi at print size':' ppi at sample size')+(ppi<150?' · Low resolution. Try a larger image.':'')):state.sample?'Morales sample logo · Upload your own to replace it.':'PNG, JPG or WebP · Up to 20 MB';
   $('percent').textContent=state.scale+'%';
   $('type').hidden=!state.text;
   syncText();
@@ -204,9 +206,11 @@ function sync(){
   $('details').textContent=p.id==='canvas'?dim+' · White cotton canvas':p.label+' · Sample print area '+dim;
   if(p.id==='slate'||p.id==='mousepad')$('details').textContent=dim+' · '+p.label+(p.displayStand?' · Display stand included':'');
   if(p.id==='mug')$('details').textContent=p.label+(isMugWrap(s)?' · Sample wrap '+dim:' · Sample area per side '+p.sideWidth+' × '+p.h+' in');
+  $('metalShipping').hidden=p.id!=='metal';
+  if(p.id==='metal')$('details').textContent=dim+' · Glossy metal';
   if(p.id==='puzzle')$('details').textContent=dim+' · Basic personalized photo puzzle';
   $('hint').textContent=isMugWrap(s)?'One continuous rectangle. Rotate the mug to check both ends near the handle.':p.hint;
-  $('orientation').hidden=!['canvas','puzzle'].includes(p.id);$('layouts').hidden=!p.round;
+  $('orientation').hidden=!['canvas','puzzle','metal'].includes(p.id);$('layouts').hidden=!p.round;
   $('rotation').hidden=edit||!p.round;$('angles').hidden=edit||p.round;
   proof.classList.toggle('drag',p.round||direct());
   choose('tabs','mode',s.view);choose('orientation','wide',Number(s.landscape));choose('layouts','layout',s.layout);
@@ -234,19 +238,19 @@ for(let draft of drafts){
   productCards.set(draft,paintCard);
   if($('brandLogo').complete)paintCard();
   else $('brandLogo').addEventListener('load',paintCard,{once:true});
-  b.onclick=()=>{finishGesture();finishPicker();productCards.get(state)();state=draft;sync();if($('products').scrollWidth>$('products').clientWidth)b.scrollIntoView({block:'nearest',inline:'center'})};
+  b.onclick=()=>{finishGesture();finishPicker();light=0;productCards.get(state)();state=draft;sync();if($('products').scrollWidth>$('products').clientWidth)b.scrollIntoView({block:'nearest',inline:'center'})};
   $('products').append(b)
 }
 function bind(id,action){
   for(let b of $(id).querySelectorAll('button'))b.onclick=()=>{
-    finishGesture();const before=snapshot();action(b.dataset);
+    finishGesture();light=0;const before=snapshot();action(b.dataset);
     if(id==='tabs'||id==='angles')ui().show=false;
     remember(before);sync()
   }
 }
 bind('tabs',d=>state.view=d.mode);
 bind('angles',d=>state.angle=+d.angle);
-bind('orientation',d=>state.landscape=!!+d.wide);
+bind('orientation',d=>{state.landscape=!!+d.wide;productCards.get(state)()});
 bind('layouts',d=>{if(allowedLayout(state.p,d.layout)===d.layout){state.layout=d.layout;state.angle=0}});
 $('raised').onchange=()=>{
   if(!state.p.raisedCents){$('raised').checked=false;return}
@@ -453,7 +457,12 @@ proof.onpointerdown=e=>{
   else return;
   touches.set(e.pointerId,[x,y]);proof.setPointerCapture(e.pointerId)
 };
+proof.onpointerleave=()=>{if(light){light=0;redraw()}};
 proof.onpointermove=e=>{
+  if(!grab&&e.pointerType==='mouse'&&state.p.id==='metal'&&state.view==='preview'&&area){
+    const fraction=(point(e)[0]-area.x)/area.w;
+    light=Math.max(-.12,Math.min(.28,(fraction-.35)*.45));redraw()
+  }
   if(!grab||!touches.has(e.pointerId))return;
   let [x,y]=point(e);touches.set(e.pointerId,[x,y]);
   if(grab.kind==='turn'){rotate(grab.angle+(x-grab.x)/proof.width*420);return}
@@ -481,6 +490,10 @@ function save(blob,name){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),45000)
 }
+async function productionPNG(s,canvas){
+  const file=await asPNG(canvas);
+  return s.p.id==='metal'?metalDensity(file):file
+}
 function asPNG(c){return new Promise((ok,fail)=>c.toBlob(b=>b?ok(b):fail(Error('PNG failed')),'image/png'))}
 async function exportProof(){
   const s={...state,layout:allowedLayout(state.p,state.layout)},[w,h]=dimensions(s),key=s.p.id,ex=surface(1600,1600),g=ex.getContext('2d');
@@ -496,13 +509,17 @@ async function exportProof(){
 $('png').onclick=()=>exportProof();
 const logo=$('brandLogo');
 if(!logo.complete)logo.addEventListener('load',update,{once:true});
-new ResizeObserver(redraw).observe(stage);sync()
+new ResizeObserver(redraw).observe(stage);sync();
+if(requestedProduct===state.p.id){
+  const nav=$('products'),card=nav.querySelector('[aria-pressed="true"]');
+  if(card&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft+=card.getBoundingClientRect().left-nav.getBoundingClientRect().left
+}
 
 connectShop().catch(()=>{$('result').textContent='Could not load ordering. Your artwork is still available.'});
 async function connectShop(){
   const [{connectEverydayAccount,everydayClient,SUPABASE_URL,PUBLISHABLE_KEY},{rememberTransferDraft,onceTransferDraft},
     {orderSpec,cart,submitAccessory,canAppend}]=await Promise.all([
-    import('../v20/everyday-account.js'),import('../v20/transfer-account-draft.js'),import('./order.js')]);
+    import('../v20/everyday-account.js'),import('../v20/transfer-account-draft.js'),import('./order.js?v=metal1')]);
   const url=new URL(location.href);
   const test=url.searchParams.get('mqdStripeTest')==='1';
   if(!document.getElementById('standaloneProof'))accessoryNavigation(url,test);
@@ -602,7 +619,7 @@ async function connectShop(){
       const mock=surface(1200,1200),g=mock.getContext('2d');
       render(g,s,previewArt(s,1200),1200,1200,false);
       g.globalCompositeOperation='destination-over';g.fillStyle='#eef1f5';g.fillRect(0,0,1200,1200);
-      const print=await asPNG(flat.c),preview=await asPNG(mock);
+      const print=await productionPNG(s,flat.c),preview=await asPNG(mock);
       const signature=JSON.stringify([spec,s.x,s.y,s.scale,s.tx,s.ty,s.size,s.text,s.font,s.bold,s.italic,s.strokeColor,s.strokeWidth,s.letterSpacing,s.align,s.color,s.background,s.angle]);
       if(!pending||pending.signature!==signature||pending.original!==s.file)
         pending={signature,original:s.file,token:crypto.randomUUID(),print,preview};
