@@ -1,3 +1,4 @@
+import {wrapBounds,confineWrap} from './placement.js?v=move1';
 import {setupGallery} from './gallery.js?v=all1';
 import {preparePhoto} from './photo.js?v=phone1';
 import {TEXT_FONTS} from '../v20/text-fonts.js';
@@ -8,7 +9,7 @@ import {createViewer} from './drinkware.js';
 const $=id=>document.getElementById(id),proof=$('proof'),stage=$('stage');
 const availableFonts=document.body.id==='standaloneProof'?['Arial','Georgia','Courier New']:TEXT_FONTS;
 const textDefaults={font:availableFonts[0],bold:true,italic:false,strokeWidth:0,strokeColor:'#ffffff',letterSpacing:0,align:'center'};
-const drafts=products.map(p=>({...initial(p),...textDefaults}));
+const drafts=products.map(p=>({...initial(p),...textDefaults,lockWrap:false}));
 const keys=['text','color','size','scale','ty','strokeWidth','strokeColor','letterSpacing','align'];
 function styleText(prop,value){
   if(state[prop]===value)return;
@@ -219,6 +220,7 @@ function sync(){
   choose('tabs','mode',s.view);choose('orientation','wide',Number(s.landscape));choose('layouts','layout',s.layout);
   choose('angles','angle',s.angle);choose('products','id',p.id);
   $('spin').value=s.angle;
+  $('scale').min=s.lockWrap?wrapBounds(s)?.minimum||10:10;
   for(let key of keys)$(key).value=s[key];
   showBackground();showReview();
   update()
@@ -251,7 +253,7 @@ const openGallery=setupGallery({
   apply(original,changes){
     for(const [target,design] of changes){
       const before=snapshot(target),u=ui(target);
-      Object.assign(target,design);
+      Object.assign(target,design,{lockWrap:false});
       u.photo=null;u.layer=target.image||target.sample?'art':'text';u.show=false;
       remember(before,target);productCards.get(target)()
     }
@@ -286,12 +288,25 @@ function bind(id,action){
     finishGesture();light=0;const before=snapshot();action(b.dataset);
     if(id==='tabs'||id==='angles')ui().show=false;
     remember(before);sync()
+    if(id==='layouts'&&state.p.id==='tumbler'&&state.layout==='wrap'&&window.innerWidth<=740){
+      const target=window.innerHeight<=650?stage:$('productPreview');
+      target.scrollIntoView({block:'start'})
+    }
   }
 }
 bind('tabs',d=>state.view=d.mode);
 bind('angles',d=>state.angle=+d.angle);
 bind('orientation',d=>{state.landscape=!!+d.wide;productCards.get(state)()});
-bind('layouts',d=>{if(allowedLayout(state.p,d.layout)===d.layout){state.layout=d.layout;state.angle=0}});
+bind('layouts',d=>{
+  if(allowedLayout(state.p,d.layout)!==d.layout)return;
+  if(state.layout!==d.layout){
+    state.lockWrap=false;
+    if(state.p.id==='tumbler'){
+      state.x=Math.max(-45,Math.min(45,state.x));state.y=Math.max(-45,Math.min(45,state.y))
+    }
+  }
+  state.layout=d.layout;state.angle=0
+});
 $('raised').onchange=()=>{
   if(!state.p.raisedCents){$('raised').checked=false;return}
   action(()=>state.raised=$('raised').checked)
@@ -306,6 +321,7 @@ for(const key of keys){
   $(key).oninput=e=>{
     if(!initialValue||initialValue.owner!==state)initialValue={owner:state,old:snapshot()};
     state[key]=e.target.type==='range'?Number(e.target.value):e.target.value;
+    if(key==='scale')confineWrap(state);
     if(key==='text'&&!state.text)state.tx=0;
     if(key==='text'&&state.sample&&state.text.trim()){
       state.sample=false;state.ty=0;$('ty').value=0;
@@ -323,20 +339,23 @@ function center(){state.x=state.y=0}
 $('center').onclick=()=>action(()=>{
   const f=fields();state[f.x]=0;state[f.y]=0
 });
-$('fit').onclick=()=>action(()=>{center();state.scale=100});
+$('fit').onclick=()=>action(()=>{center();state.scale=100;state.lockWrap=false});
 $('fill').onclick=()=>{
   const [w,h]=dimensions(state);
   if(!state.image)return;
   const width=w*panels(state)[0][1]/state.image.width,height=h/state.image.height;
   const cap=panelCap(state);
   const fill=Math.ceil(100*Math.max(width,height)/Math.min(width*cap,height)-1e-8);
-  action(()=>{center();state.scale=Math.min(350,fill)});
+  action(()=>{
+    center();state.scale=Math.min(350,fill);
+    state.lockWrap=!!wrapBounds(state)?.covered
+  });
   if(fill>350)$('result').textContent='Image is too narrow or wide to fill this area at maximum zoom.'
 };
 function resetArt(useSample){
   action(()=>{
     ui().photo=null;
-    state.image=null;state.file=null;state.sample=useSample;state.scale=100;center();
+    state.lockWrap=false;state.image=null;state.file=null;state.sample=useSample;state.scale=100;center();
     ui().layer=useSample?'art':'text'
   })
 }
@@ -379,7 +398,7 @@ async function placeFile(file,s,restore=false,manual=false){
       s.image=prepared.image;s.file=prepared.file;local.photo=null;return true
     }
     const before=snapshot(s);
-    Object.assign(s,{file:prepared.file,image:prepared.image,sample:false,x:0,y:0,scale:100});
+    Object.assign(s,{file:prepared.file,image:prepared.image,sample:false,x:0,y:0,scale:100,lockWrap:false});
     remember(before,s);local.layer='art';local.show=true;
     Object.assign(photo,{mode:'done',file:s.file,message:prepared.converted?'Photo added. A print copy was prepared on your device.':'Photo added.'});
     if(manual){s.view='preview';s.angle=0;light=0}
@@ -428,7 +447,7 @@ function travel(from,to){
   Object.assign(state,old.design);u.layer=old.layer;u.show=true;sync()
 }
 function action(change){
-  const before=snapshot();change();remember(before);ui().show=true;sync()
+  finishMove();const before=snapshot();change();confineWrap(state);remember(before);ui().show=true;sync()
 }
 function selected(){
   const hasArt=!!(state.sample||state.image),hasText=!!state.text.trim();
@@ -438,10 +457,73 @@ function selected(){
   return u.layer
 }
 function fields(layer=selected()){
-  return layer==='text'?{x:'tx',y:'ty',size:'size',min:25,max:220}:{x:'x',y:'y',size:'scale',min:10,max:350}
+  if(layer==='text')return {x:'tx',y:'ty',size:'size',min:25,max:220};
+  return {x:'x',y:'y',size:'scale',min:state.lockWrap?wrapBounds(state)?.minimum||10:10,max:350}
 }
 function direct(){return state.view==='edit'||(!state.p.round&&state.angle===0)}
 function clamp(v,min=-45,max=45){return Math.max(min,Math.min(max,Math.round(v)))}
+// The two sliders move the selected layer in print space. Turning the 3D
+// preview remains independent. One slider gesture makes one undo entry.
+let moving=null;
+function finishMove(){
+  if(!moving)return;
+  remember(moving.before,moving.owner);moving=null;quick()
+}
+function moveLimit(axis,layer,bounds=wrapBounds(state)){
+  if(layer!=='art'||!bounds)return 45;
+  return state.lockWrap?bounds[axis]:Math.max(45,bounds[axis])
+}
+function nudge(dx,dy){
+  const layer=selected();
+  if(!layer)return;
+  const f=fields(layer);
+  action(()=>{
+    for(const [axis,by] of [['x',dx],['y',dy]]){
+      if(!by)continue;
+      const limit=moveLimit(axis,layer);
+      state[f[axis]]=Math.max(-limit,Math.min(limit,state[f[axis]]+by))
+    }
+  })
+}
+const positionAxes=[
+  {axis:'x',control:$('moveX'),less:$('moveLeft'),more:$('moveRight')},
+  {axis:'y',control:$('moveY'),less:$('moveUp'),more:$('moveDown')}
+];
+for(const {axis,control,less,more} of positionAxes){
+  less.onclick=()=>axis==='x'?nudge(-1,0):nudge(0,-1);
+  more.onclick=()=>axis==='x'?nudge(1,0):nudge(0,1);
+  control.oninput=()=>{
+    if(!moving)moving={owner:state,before:snapshot()};
+    state[fields()[axis]]=Number(control.value);
+    confineWrap(state);
+    if(axis==='y'&&selected()==='text')$('ty').value=state.ty;
+    ui().show=true;update()
+  };
+  control.onchange=control.onblur=control.onpointercancel=finishMove
+}
+$('lockWrap').onchange=()=>action(()=>{state.lockWrap=$('lockWrap').checked});
+function showPosition(layer,f){
+  const visible=state.p.id==='tumbler'&&!!layer;
+  $('cupPosition').hidden=!visible;
+  const bounds=visible&&layer==='art'?wrapBounds(state):null;
+  if(!visible)return;
+  $('moveTitle').textContent=layer==='text'?'Move text':'Move artwork';
+  $('coverOption').hidden=!bounds;
+  $('lockWrap').disabled=!bounds||bounds.minimum>350;
+  $('lockWrap').checked=!!state.lockWrap;
+  for(const {axis,control,less,more} of positionAxes){
+    const limit=moveLimit(axis,layer,bounds),value=state[f[axis]];
+    control.step=layer==='text'?1:.5;control.disabled=limit===0;
+    if(+control.max!==(limit||1)){control.min=-(limit||1);control.max=limit||1}
+    if(+control.value!==value)control.value=value;
+    less.disabled=value<=-limit;more.disabled=value>=limit
+  }
+  if(bounds&&bounds.minimum>350)$('guide').textContent='This image is too wide or tall to cover the entire wrap.';
+  else if(bounds&&state.lockWrap)$('guide').textContent=state.scale<350?
+    'Image edges stay covered. Tap + for more room to move.':'Image edges stay covered at maximum zoom.';
+  else if(bounds&&!bounds.covered)$('guide').textContent='Part of the wrap is outside the image. Tap Fill for edge-to-edge coverage.';
+  else if(!direct())$('guide').textContent='Drag the tumbler to turn it. Use the arrows or sliders to move your design.'
+}
 function quick(){
   const layer=selected(),u=ui(),f=fields(layer),value=state[f.size];
   $('artLayer').disabled=!state.sample&&!state.image;$('textLayer').disabled=!state.text.trim();
@@ -454,6 +536,7 @@ function quick(){
   $('guide').textContent=!layer?'Upload an image or add text to personalize.':direct()?
     'Drag to move. Pinch or pull a blue corner to resize.':
     state.p.round?'Drag to turn. Choose Edit design to move or pinch.':'Choose Front or Edit design to move or pinch.';
+  showPosition(layer,f);
 }
 function selectLayer(layer){
   ui().layer=layer;ui().show=true;quick();redraw()
@@ -470,8 +553,8 @@ proof.onkeydown=e=>{
   if(!selected())return;
   const movement={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
   if(movement){
-    const {x,y}=fields(),step=e.shiftKey?5:1;
-    action(()=>{state[x]=clamp(state[x]+movement[0]*step);state[y]=clamp(state[y]+movement[1]*step)})
+    const step=e.shiftKey?5:1;
+    nudge(movement[0]*step,movement[1]*step)
   }else if(['+','=','-'].includes(e.key))resizeBy(e.key==='-'?-5:5);
   else if(e.key==='Escape'){ui().show=false;redraw()}
   else return;
@@ -552,12 +635,15 @@ proof.onpointermove=e=>{
     state[f.size]=clamp(s[f.size]*dist/grab.distance,f.min,f.max)
   }
   if(kind!=='corner'){
-    state[f.x]=clamp(s[f.x]+100*(x-grab.x)/(area.w*b.span));
-    state[f.y]=clamp(s[f.y]+100*(y-grab.y)/area.h)
+    const mx=moveLimit('x',b.layer),my=moveLimit('y',b.layer);
+    state[f.x]=clamp(s[f.x]+100*(x-grab.x)/(area.w*b.span),-mx,mx);
+    state[f.y]=clamp(s[f.y]+100*(y-grab.y)/area.h,-my,my)
   }
+  confineWrap(state);
   $(f.size).value=state[f.size];$('ty').value=state.ty;update()
 };
 function finishGesture(){
+  finishMove();
   if(grab?.before){remember(grab.before);quick()}
   grab=null;touches.clear()
 }
@@ -631,7 +717,7 @@ async function connectShop(){
     const previous=shirtFile;shirtFile=file;
     for(const draft of drafts){
       if(draft!==first&&(draft.sample||(previous&&draft.file===previous))&&!draft.text&&!draft.background){
-        Object.assign(draft,{image:first.image,file:shirtFile,sample:false});
+        Object.assign(draft,{image:first.image,file:shirtFile,sample:false,lockWrap:false});
       }
       productCards.get(draft)()
     }

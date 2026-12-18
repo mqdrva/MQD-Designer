@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {createCanvas} from '@napi-rs/canvas';
 import {products,initial,dimensions,panels,printPixels,accessoryRate} from '../accessories/catalog.js';
+import {wrapBounds,confineWrap} from '../accessories/placement.js';
 import {flatArt,board,projection} from '../accessories/art.js';
 import {fitDesign,fillsFace,safeArea,textBox} from '../accessories/smart-fit.js';
 import {orderSpec,submitAccessory,cart} from '../accessories/order.js';
@@ -110,3 +111,47 @@ for(const [i,s] of [raised,landscape].entries()){
 }
 assert.deepEqual(cart(storage).map(line=>[line.productId,line.guest,line.price]),[['accessory-mug',true,24.99],['accessory-metal',false,99]]);
 console.log('PASS',n,'Smart Fit combinations, all product renderers, full-size prints, original assets and isolated guest/account carts');
+
+// Opaque print files must still cover every edge after panning to either limit.
+{
+  const make=(iw,ih)=>{
+    const c=createCanvas(iw,ih),g=c.getContext('2d');
+    g.fillStyle='#17367b';g.fillRect(0,0,iw,ih);
+    g.fillStyle='#da8823';g.fillRect(0,ih*.39,iw,ih*.22);
+    return {...initial(products.find(p=>p.id==='tumbler')),layout:'wrap',lockWrap:true,
+      image:c,file:new File([c.toBuffer('image/png')],'wrap.png',{type:'image/png'}),sample:false}
+  };
+  let count=0;
+  for(const [w,h] of [[400,600],[800,400],[930,820],[600,600],[1300,330],[550,1640],[1170,720],[2000,230],[250,1800]]){
+    const s=make(w,h);
+    assert.deepEqual(printPixels(s),[2790,2460]);
+    if(wrapBounds(s).minimum>350){confineWrap(s);assert.equal(s.lockWrap,false);continue}
+    for(const scale of [100,230,350]){
+      for(const dir of [-1,1]){
+        Object.assign(s,{x:dir*600,y:dir*600,scale});
+        confineWrap(s);
+        assert(wrapBounds(s).covered);
+        assert.equal(s.scale,Math.max(scale,wrapBounds(s).minimum));
+        const img=flatArt(s,2790).c,ctx=img.getContext('2d');
+        for(const rect of [[0,0,1,2460],[2789,0,1,2460],[0,0,2790,1],[0,2459,2790,1]]){
+          const data=ctx.getImageData(...rect).data;
+          for(let k=3;k<data.length;k+=4)assert.equal(data[k],255,'gap '+[w,h,s.x,s.y,s.scale,rect,k]);
+        }
+        img.width=1;img.height=1;count++
+      }
+    }
+  }
+  const lowered=make(400,600);
+  lowered.scale=200;lowered.y=10;confineWrap(lowered);
+  assert.equal(lowered.scale,200);assert.equal(lowered.y,10);
+  const sample=s=>[...flatArt(s,2790).c.getContext('2d').getImageData(1395,812,1,1).data];
+  assert.deepEqual(sample({...lowered,y:0}),[218,136,35,255]);
+  assert.deepEqual(sample(lowered),[23,54,123,255]);
+  assert.equal(orderSpec(lowered,1).unitCents,2499);
+  assert.equal(orderSpec({...lowered,raised:true},1).unitCents,3499);
+  const unprotected={...lowered,lockWrap:false,scale:120,y:40};
+  confineWrap(unprotected);assert.equal(unprotected.y,40);assert(!wrapBounds(unprotected).covered);
+  assert.equal(wrapBounds({...lowered,layout:'both'}),null);
+  assert.equal(wrapBounds({...lowered,p:products.find(p=>p.id==='mug')}),null);
+  console.log('PASS',count,'full-resolution wraps checked at four outer edges, zoom, pricing and lock fallback');
+}

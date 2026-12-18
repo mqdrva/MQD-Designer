@@ -237,3 +237,25 @@ html:has(#allAccessories[open]){overflow:hidden}
   .gallery-actions{padding:5px 14px}
 }
 @media(min-width:741px) and (max-height:840px){.visual{position:static}}
+
+/* Tumbler placement stays within thumb reach in Preview and Edit design. */
+#cupPosition{width:min(100%,475px);margin:auto;border-top:1px solid var(--line);font-size:14px}
+.move-heading,.move-row{display:flex;align-items:center;gap:9px}
+.move-heading{min-height:32px;justify-content:space-between}
+#coverOption{flex:none;cursor:pointer;min-height:44px;font-weight:600;line-height:1.15}
+#lockWrap{margin:0;width:20px;height:20px}
+.move-row+.move-row{margin-top:4px}
+.move-row button{display:grid;place-items:center;min-width:44px;height:44px;padding:0;color:#18263c;font-size:22px;line-height:1;touch-action:manipulation}
+.move-row button:active:not(:disabled){background:#e1eefa}
+.move-row label{flex:0 0 67px;font-weight:600}
+.move-row input[type=range]{height:44px;touch-action:pan-y;min-width:0}
+.move-row input:disabled{opacity:.5}
+.visual:has(#cupPosition:not([hidden])) #guide{color:#39475b}
+@media(min-width:741px) and (max-height:1050px){
+  .visual:has(#cupPosition:not([hidden])){position:static}
+}
+@container(max-width:350px){
+  .move-row,.move-heading{gap:6px}
+  #cupPosition{font-size:13px}
+  #coverOption{gap:5px;font-size:12px}
+}
