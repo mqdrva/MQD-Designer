@@ -1,4 +1,4 @@
-import {approvedFiles, studioZip} from './studio/owner.js';
+import {approvedFiles, studioZip} from './studio/owner.js?v=views1';
 import {accessoryProductionZip} from './accessory-production.js?v=metal1';
 import {renderTransferMeasurements,transferProductionZip} from './transfer-production-package.js?v=custom-sublimation';
 import {makeGameProductionPackage} from '/shirt-games/production.js';
@@ -167,7 +167,7 @@ async function downloadProductionZip(){
   try{
     if(currentDetail.order?.design_json?.studio){
       const order=currentDetail.order;
-      const archive=await studioZip(order,request,fetchBlob);
+      const archive=await studioZip(order,request,fetchBlob,currentDetail.assets);
       downloadBlob(safePart(order.order_number)+'-approved.zip',archive);return;
     }
     if(currentDetail.order?.design_json?.range==='shirt-games'){
