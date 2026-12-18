@@ -1,8 +1,9 @@
+import {setupGallery} from './gallery.js?v=all1';
 import {preparePhoto} from './photo.js?v=phone1';
 import {TEXT_FONTS} from '../v20/text-fonts.js';
 import {accessoryNavigation} from './navigation.js';
 import {products,priceLabel,unitPriceCents,isMugWrap,mugPrintSpec,dollars,initial,dimensions,panels,printSize,printPixels,allowedLayout,panelCap} from './catalog.js?v=metal1';
-import {accessoryFamily,accessoryFont,surface,flatArt,previewArt,board,projection,metalDensity} from './art.js?v=metal1';
+import {accessoryFamily,accessoryFont,surface,flatArt,previewArt,board,projection,metalDensity} from './art.js?v=all1';
 import {createViewer} from './drinkware.js';
 const $=id=>document.getElementById(id),proof=$('proof'),stage=$('stage');
 const availableFonts=document.body.id==='standaloneProof'?['Arial','Georgia','Courier New']:TEXT_FONTS;
@@ -71,7 +72,7 @@ function syncText(){
   $('fontStatus').textContent=load.message
 }
 
-let refreshShop=()=>{};
+let refreshShop=()=>{},restoring=false;
 const requestedProduct=typeof location==='undefined'?null:new URLSearchParams(location.search).get('product');
 let state=drafts.find(d=>d.p.id===requestedProduct)||drafts[0],art,area,viewer,grab=null,frame,dirty=true;
 // Background color is part of the design, independent of the product blank and text color.
@@ -219,9 +220,46 @@ function sync(){
   choose('angles','angle',s.angle);choose('products','id',p.id);
   $('spin').value=s.angle;
   for(let key of keys)$(key).value=s[key];
-  showBackground();
+  showBackground();showReview();
   update()
 }
+// Browse first, then commit just the selected drafts, with one Undo per product.
+let review=null;
+function showReview(){
+  const index=review?review.items.indexOf(state):-1;
+  $('copyReview').hidden=index<0;
+  if(index<0)return;
+  $('copyName').textContent=(review.items.length>1?(index+1)+' / '+review.items.length+' · ':'Copied · ')+state.p.name;
+  $('copyNext').hidden=review.items.length<2
+}
+function switchProduct(draft,reveal=false){
+  finishGesture();finishPicker();light=0;productCards.get(state)();state=draft;sync();
+  const nav=$('products'),card=nav.querySelector('[aria-pressed="true"]');
+  if(card&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft+=card.getBoundingClientRect().left-
+    nav.getBoundingClientRect().left-(nav.clientWidth-card.clientWidth)/2;
+  if(reveal){
+    proof.focus({preventScroll:true});
+    $('productPreview').scrollIntoView({block:'start'})
+  }
+}
+$('copyBack').onclick=()=>switchProduct(review.original,true);
+$('copyNext').onclick=()=>switchProduct(review.items[(review.items.indexOf(state)+1)%review.items.length],true);
+const openGallery=setupGallery({
+  drafts,readyText,
+  loading:d=>ui(d).photo?.mode==='loading',
+  hasDesign:d=>!!(d.image||d.text.trim()||d.background||!d.sample||ui(d).undo.length||ui(d).redo.length),
+  apply(original,changes){
+    for(const [target,design] of changes){
+      const before=snapshot(target),u=ui(target);
+      Object.assign(target,design);
+      u.photo=null;u.layer=target.image||target.sample?'art':'text';u.show=false;
+      remember(before,target);productCards.get(target)()
+    }
+    review={original,items:changes.map(([target])=>target)};
+    switchProduct(review.items[0],true)
+  }
+});
+$('previewAll').onclick=()=>{finishGesture();finishPicker();openGallery(state)};
 const productCards=new Map();
 for(let draft of drafts){
   const b=document.createElement('button'),pic=surface(240,150);
@@ -240,7 +278,7 @@ for(let draft of drafts){
   productCards.set(draft,paintCard);
   if($('brandLogo').complete)paintCard();
   else $('brandLogo').addEventListener('load',paintCard,{once:true});
-  b.onclick=()=>{finishGesture();finishPicker();light=0;productCards.get(state)();state=draft;sync();if($('products').scrollWidth>$('products').clientWidth)b.scrollIntoView({block:'nearest',inline:'center'})};
+  b.onclick=()=>switchProduct(draft);
   $('products').append(b)
 }
 function bind(id,action){
@@ -304,7 +342,11 @@ function resetArt(useSample){
 }
 $('remove').onclick=()=>resetArt(false);
 $('sample').onclick=()=>resetArt(true);
+function galleryAvailability(){
+  $('previewAll').disabled=restoring||ui().photo?.mode==='loading'||(!state.sample&&!state.image&&!state.text.trim())
+}
 function showPhotoStatus(){
+  galleryAvailability();
   const photo=ui().photo,el=$('photoStatus');
   el.className=photo?.mode||'';
   el.textContent=photo&&(photo.mode!=='done'||state.file===photo.file)?photo.message:''
@@ -600,6 +642,7 @@ async function connectShop(){
   if(copyId||authId||new URLSearchParams(url.hash.slice(1)).has('from')){
     url.hash='';url.searchParams.delete('mqdAccessoryDraft');history.replaceState(null,'',url);
   }
+  restoring=!!(copyId||authId||sessionStorage.getItem(marker));galleryAvailability();
   try{
     if(copyId){
       const incoming=await onceTransferDraft(sessionStorage,'mqd-shirt-import',copyId);
@@ -624,6 +667,7 @@ async function connectShop(){
       sync()
     }
   }catch{status('Could not restore this artwork. Reopen it from your shirt or upload it again.')}
+  finally{restoring=false;galleryAvailability()}
   $('reuse').hidden=!shirtFile;
   connectEverydayAccount({saveDraft,status,transfer:true,accessory:true,test});
   refreshShop=()=>{
