@@ -74,7 +74,7 @@ const submit=async(form,kind)=>{
   assert.equal(files.length,proof.proofs.length)
   const get=async()=>({files})
   const saved=assets.filter(a=>a.order_id===paid.id).map(a=>({...a,download_url:a.storage_path}))
-  const zip=await JSZip.loadAsync(await (await studioZip(paid,get,store.read,saved)).arrayBuffer(),{checkCRC32:true})
+  const zip=await JSZip.loadAsync(await (await studioZip(paid,get,store.read,[...saved].reverse())).arrayBuffer(),{checkCRC32:true})
   const checkEntry=async (name,blob)=>{
     assert(zip.file(name),name)
     assert((await zip.file(name).async('nodebuffer')).equals(Buffer.from(await blob.arrayBuffer())),name)
@@ -98,11 +98,41 @@ const submit=async(form,kind)=>{
     await assert.rejects(studioZip(paid,get,store.read,saved.filter(a=>a.zone_name!=='back')),/back mockup-view/)
     await assert.rejects(studioZip(paid,get,async url=>url.includes('original-source')?new Blob(['changed']):store.read(url),saved),/verification failed/)
   }else{
-    for(const src of paid.design_json.transfers.sources)await checkEntry('originals/artwork-'+src.source+'-logo.png',graphic)
+    const originals=form.getAll('asset')
+    assert.deepEqual(Object.keys(zip.files).sort(),[
+      'approval.json','originals/sheet-1/artwork-1-logo.png','originals/sheet-1/artwork-2-logo.png',
+      'originals/sheet-2/artwork-3-logo.png','sheet-1.png','sheet-2.png'
+    ])
+    await checkEntry('originals/sheet-1/artwork-1-logo.png',originals[0])
+    await checkEntry('originals/sheet-1/artwork-2-logo.png',originals[1])
+    await checkEntry('originals/sheet-2/artwork-3-logo.png',originals[2])
+    const receipt=JSON.parse(await zip.file('approval.json').async('string'))
+    assert.deepEqual(receipt.transfers,paid.design_json.transfers)
+    assert.deepEqual(receipt.studio,paid.design_json.studio)
+    const misplaced=saved.map(a=>a.layer_id==='3'?{...a,zone_name:'sheet-1'}:a)
+    await assert.rejects(studioZip(paid,get,store.read,misplaced),/sheet-2 artwork 3/)
+    const missing=structuredClone(paid)
+    missing.design_json.transfers.sheets.pop()
+    await assert.rejects(studioZip(missing,get,store.read,saved),/sheet count/)
+    const wrongSize=structuredClone(paid)
+    wrongSize.design_json.studio.files[1].height=3600
+    await assert.rejects(studioZip(wrongSize,get,store.read,saved),/12 × 16 print for sheet-2/)
+    const one=structuredClone(paid)
+    one.design_json.transfers.sheets.pop()
+    one.design_json.transfers.sources.pop()
+    one.design_json.transfers.fileCount=2
+    one.design_json.studio.files.pop()
+    const single=await studioZip(one,async()=>({files:files.slice(0,1)}),store.read,saved.slice(0,2))
+    const prior=await JSZip.loadAsync(await single.arrayBuffer(),{checkCRC32:true})
+    assert(prior.file('originals/artwork-1-logo.png')&&prior.file('originals/artwork-2-logo.png'))
   }
   for(const file of files){
     const bytes=await zip.file(file.zone+'.png').async('nodebuffer')
     assert.equal(await hashBytes(bytes),file.sha256)
+    if(kind==='transfers'){
+      const {width,height,density,hasAlpha}=await sharp(bytes).metadata()
+      assert.deepEqual([width,height,density,hasAlpha],[3600,4800,300,true])
+    }
     assert(bytes.equals(Buffer.from(await objects.get(file.url).arrayBuffer())))
     if(kind==='everyday' && file.zone==='front' && JSON.parse(raw).everyday.printMethod==='dtf'){
       const pixels=source=>sharp(source).ensureAlpha().raw().toBuffer()
@@ -135,7 +165,11 @@ const dtfForm=new FormData()
 const multi={sku:'dtf-sheet',heightInches:16,submissionToken:randomUUID(),studio:{version:1,layers:[style,null,{...style,shirt:'#182644'}]},sheets:[
   {layers:[box,{...box,x:4.3,y:7,crop:{left:.1,top:.1,right:.2,bottom:.2}}]},{layers:[{...box,y:3}]}]}
 dtfForm.set('payload',JSON.stringify(multi));dtfForm.set('guestToken',randomUUID())
-for(let n=0;n<3;n++){dtfForm.append('asset',graphic);dtfForm.append('assetMeta','{}')}
+for(let n=0;n<3;n++){
+  const bytes=await sharp(fixture).rotate(n*90).png().toBuffer()
+  dtfForm.append('asset',new File([bytes],graphic.name,{type:'image/png'}))
+  dtfForm.append('assetMeta','{}')
+}
 await submit(dtfForm,'transfers')
 const pricing=everydayRetailPricing(await readFile(new URL('../config/everyday-pricing.example.json',import.meta.url),'utf8'))
 for(const method of ['dtf','dtg']){
