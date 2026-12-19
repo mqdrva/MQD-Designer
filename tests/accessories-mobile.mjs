@@ -85,7 +85,45 @@ async function responsiveTest(){
     click($('copyBack'));await open();click(card('slate'));click($('copySelected'));click($('confirmCopies'));
     ok($('text').value==='Orlando 2026','replace');click($('undo'));ok($('text').value==='Slate only','undo');
     click($('redo'));ok($('text').value==='Orlando 2026','redo');
-    output.textContent='PASS six layouts, photo upload, Smart Fit, nine previews, selective copy, replacement and undo'
+    click(doc.querySelector('#products [data-id=tumbler]'));
+    click(doc.querySelector('#layouts [data-layout=wrap]'));
+    $('upload').files=files.files;$('upload').dispatchEvent(new Event('change'));
+    await until(()=>$('photoStatus').textContent.includes('Photo added'),'tumbler upload');
+    click($('fill'));
+    const zoom=+$('scale').value;
+    ok($('lockWrap').checked&&zoom===171&&$('moveX').disabled,'fill limits');
+    input($('spin'),45);click($('moveDown'));
+    ok(+$('moveY').value===1&&+$('scale').value===zoom&&+$('spin').value===45,'independent move');
+    click($('larger'));click($('moveLeft'));
+    ok(+$('moveX').value===-1&&+$('scale').value===zoom+5,'zoom then move left');
+    for(const [w,h] of sizes){
+      frame.width=w;frame.height=h;await delay(80);
+      $('cupPosition').scrollIntoView({block:'center'});await delay(45);
+      for(const key of ['moveLeft','moveRight','moveUp','moveDown','moveX','moveY','coverOption'])verify($(key),w,h);
+      for(const row of doc.querySelectorAll('#cupPosition>div'))ok(row.scrollWidth<=row.clientWidth+1,'position overflow '+w);
+      ok($('moveY').getBoundingClientRect().width>=76,'slider too narrow '+w);
+    }
+    frame.width=390;frame.height=844;
+    for(const v of [3,8,12.5]){
+      $('moveY').value=v;$('moveY').dispatchEvent(new Event('input'))
+    }
+    $('moveY').dispatchEvent(new Event('change'));
+    click($('undo'));ok(+$('moveY').value===1,'slider undo');
+    click($('redo'));ok(+$('moveY').value===12.5,'slider redo');
+    click(doc.querySelector('#tabs [data-mode=edit]'));
+    input($('moveY'),500);ok($('moveDown').disabled&&+$('moveY').value===38,'stop at covered edge');
+    click($('moveUp'));ok(+$('moveY').value===37,'move up');
+    input($('scale'),100);ok(+$('scale').value===zoom&&+$('moveY').value===35.5,'locked scale');
+    click($('center'));ok(+$('moveY').value===0&&+$('scale').value===zoom,'center preserves zoom');
+    input($('text'),'Tumbler');click($('moveRight'));click($('moveDown'));
+    ok($('moveTitle').textContent==='Move text'&&+$('moveX').value===1&&$('coverOption').hidden,'text movement');
+    click($('artLayer'));ok(+$('moveX').value===0&&+$('moveY').value===0,'independent layers');
+    click($('fit'));ok(!$('lockWrap').checked&&+$('scale').value===100,'fit unlock');
+    click($('lockWrap'));ok(+$('scale').value===zoom&&$('lockWrap').checked,'enable coverage');
+    click($('lockWrap'));click($('moveRight'));ok(+$('moveX').value===1,'free move');
+    click(doc.querySelector('#products [data-id=mug]'));ok($('cupPosition').hidden,'tumbler only');
+    click(doc.querySelector('#products [data-id=tumbler]'));ok(+$('moveX').value===1,'draft position');
+    output.textContent='PASS six layouts, photo upload, Smart Fit, nine previews, selective copy, replacement, tumbler reframe, lock and undo'
   }catch(e){output.textContent='FAIL '+e.message+' '+e.stack?.split('\n')[1]}
   await fetch('/result',{method:'POST',body:output.textContent})
 }
@@ -102,7 +140,7 @@ const routes=new Map([
   ['/three.core.js',await file('node_modules/three/build/three.core.js')]
 ]);
 for(const path of ['v20/text-fonts.js','v20/transfer-account-draft.js','accessories/studio.css',
-  ...['studio','gallery','smart-fit','catalog','art','photo','order','navigation','drinkware'].map(n=>'accessories/'+n+'.js')]){
+  ...['studio','gallery','placement','smart-fit','catalog','art','photo','order','navigation','drinkware'].map(n=>'accessories/'+n+'.js')]){
   routes.set('/'+path,await file(path))
 }
 let complete;
