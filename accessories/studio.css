@@ -186,25 +186,25 @@ header>div:has(#shopNav:not([hidden])){height:auto;min-height:72px;padding:8px 0
 #allAccessories::backdrop,#replaceCopies::backdrop{background:#10192999}
 html:has(#allAccessories[open]){overflow:hidden}
 #allAccessories{width:min(900px,95vw);height:min(960px,94vh);height:min(960px,94dvh);max-height:none;max-width:none;overflow:hidden}
-#allAccessories[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#allAccessories[open]{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
 .gallery-head,.gallery-actions{background:white;padding:12px 20px;border-bottom:1px solid var(--line)}
 .gallery-head .row{justify-content:space-between}
 #galleryTitle{font-size:22px;line-height:1.15}
 #galleryClose{flex:none;width:44px;height:44px;padding:0;background:#f2f4f7;border:none;border-radius:50%;font-size:24px;line-height:1}
 #copyModes{max-width:440px;margin:8px auto}
-#copyModes button{min-height:44px;font-size:14px;padding:6px}
+#copyModes button{white-space:normal;min-height:44px;font-size:14px;padding:6px}
 #copyModes [aria-pressed=true]{color:var(--red)}
 #galleryHint{text-align:center;text-wrap:pretty}
-#galleryGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;overflow:auto;overscroll-behavior:contain;gap:14px;background:#f6f7fa;padding:16px 20px;scroll-padding:12px}
-.gallery-item{position:relative;display:flex;flex-direction:column;align-items:stretch;font-weight:600;text-align:left;font-size:15px;background:white;border:1px solid var(--line);border-radius:15px;padding:6px;touch-action:manipulation;line-height:1.25}
-.gallery-item canvas{display:block;width:100%;height:clamp(122px,18vh,188px);object-fit:contain;background:radial-gradient(ellipse at center,#fff,#e9edf2);border-radius:10px}
-.gallery-item .card-info{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px 8px;padding:10px 6px 6px}
+#galleryGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;gap:14px;background:#f6f7fa;padding:16px 20px;scroll-padding:12px}
+.gallery-item{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;appearance:none;-webkit-appearance:none;font-weight:600;text-align:left;white-space:normal;font-size:15px;background:white;border:1px solid var(--line);border-radius:15px;padding:6px;touch-action:manipulation;line-height:1.25}
+.gallery-item canvas{display:block;flex:none;min-width:0;width:100%;height:clamp(122px,18vh,188px);object-fit:contain;background:radial-gradient(ellipse at center,#fff,#e9edf2);border-radius:10px}
+.gallery-item .card-info{display:flex;min-width:0;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;padding:10px 6px 6px;overflow-wrap:anywhere}
 .gallery-item .card-price{margin:0;padding:0}
-.gallery-item small{padding:0 6px 6px;color:#84440b;font-size:12px}
-.gallery-item .choice-mark{position:absolute;top:12px;right:12px;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;border:1px solid #929daf;background:#fff}
-.gallery-item[aria-pressed=true]{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+.gallery-item small{display:block;width:100%;font-weight:500;color:#84440b;font-size:12px;line-height:1.4}
+.gallery-item .choice-mark{position:absolute;top:12px;right:12px;border-radius:50%;width:26px;height:26px;display:grid;place-items:center;border:1px solid #929daf;background:#fff}
+.gallery-item[aria-pressed=true]{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red);background:#fff6f6}
 .gallery-item[aria-pressed=true] .choice-mark{color:white;background:var(--red);border-color:var(--red)}
-.gallery-item[aria-pressed=true] .choice-mark::before{content:'✓'}
+.gallery-item[aria-pressed=true] .choice-mark::before{content:'✓';font-size:16px}
 .gallery-item .original-label{position:absolute;top:12px;left:12px;background:#1b293e;color:white;font-weight:600;padding:4px 8px;border-radius:6px;font-size:12px}
 .gallery-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);border-bottom:0}
 .gallery-actions button,#replaceCopies button{min-height:46px;touch-action:manipulation}
@@ -214,27 +214,40 @@ html:has(#allAccessories[open]){overflow:hidden}
 #replaceCopies p{margin-top:10px;font-size:15px}
 #replaceCopies .row{margin-top:20px;flex-wrap:wrap}
 #replaceCopies button{flex:1 0 auto;width:auto}
-@media(max-width:640px){
-  #allAccessories{width:100%;height:100vh;height:100dvh;border-radius:0;margin:0}
-  .gallery-head{padding:calc(8px + env(safe-area-inset-top)) 14px 10px}
+/* One non-shrinking row per phone target. The whole row is a button.
+   Only the list scrolls, keeping the selection and copy actions in reach. */
+@media(max-width:740px),(max-width:960px) and (max-height:510px){
+  #allAccessories{inset:0;width:100%;height:100vh;height:100dvh;margin:0;border-radius:0;-webkit-text-size-adjust:100%}
+  .gallery-head{padding:calc(6px + env(safe-area-inset-top)) 14px 10px}
   #galleryTitle{font-size:19px}
-  #galleryGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px}
-  .gallery-item{font-size:14px;padding:5px;border-radius:12px}
-  .gallery-item canvas{height:clamp(112px,35vw,180px)}
-  .gallery-item .card-info{flex-direction:column;gap:4px;padding:8px 4px 5px}
-  .gallery-item .choice-mark{top:9px;right:9px;width:22px;height:22px}
-  .gallery-item .original-label{top:9px;left:9px;font-size:11px}
-  .gallery-actions{padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+  #galleryGrid{display:flex;flex-direction:column;gap:10px;padding:10px 12px}
+  .gallery-item{display:grid;grid-template-columns:clamp(90px,30vw,136px) minmax(0,1fr) 28px;align-items:center;gap:10px;flex:none;width:100%;padding:8px 12px 8px 8px;border-radius:13px}
+  .gallery-item canvas{height:clamp(84px,25vw,108px)}
+  .gallery-item .card-info{flex-flow:column nowrap;align-items:flex-start;gap:4px;padding:4px 0}
+  .gallery-item .choice-mark{position:static;justify-self:end}
+  .gallery-item .original-label{position:static;padding:3px 7px}
+  .gallery-actions{gap:8px;padding:8px 14px calc(8px + env(safe-area-inset-bottom))}
+  #copySelected{padding:10px 6px}
+  #allAccessories :is(.gallery-head,.gallery-actions,#galleryGrid){
+    padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))
+  }
 }
 @media(max-height:510px){
-  #allAccessories{width:100%;height:100dvh;border-radius:0}
+  #allAccessories{width:100%;height:100vh;height:100dvh;border-radius:0}
   .gallery-head{padding:4px 12px 6px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px}
   .gallery-head .row{flex:1 0 auto;gap:4px;flex-direction:row-reverse;justify-content:flex-end}
   #galleryTitle{font-size:16px}
-  #copyModes{margin:0;flex:1}
+  #copyModes{margin:0;flex:1 1 208px}
   #copyModes button{font-size:13px;padding:4px 6px}
   #galleryHint{width:100%;font-size:12px}
-  .gallery-actions{padding:5px 14px}
+  .gallery-actions{padding:5px 14px max(5px,env(safe-area-inset-bottom))}
+}
+@media(max-width:380px) and (max-height:510px){
+  .gallery-head{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .gallery-head .row{grid-area:1/2}
+  #galleryTitle{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #copyModes{grid-area:1/1;width:100%}
+  #galleryHint{grid-column:1/-1}
 }
 @media(min-width:741px) and (max-height:840px){.visual{position:static}}
 
