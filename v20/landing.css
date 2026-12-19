@@ -60,3 +60,7 @@
 .home-transfers figcaption{margin-top:.45rem;font-size:.8rem;color:#5d5148}
 @media(max-width:620px){.landing-page .site-header nav :is(.apparel-nav-link,.transfer-nav-link){order:-2}.home-transfers{grid-template-columns:1fr}.home-transfers figure{justify-self:start;text-align:left}.home-transfers img{margin:0;width:135px}}
 @media(max-width:360px){.home-transfer-links{grid-template-columns:1fr}}
+
+/* The sticky navigation wraps to two or three lines above the catalog. */
+@media(min-width:901px){.landing-page #products{scroll-margin-top:130px}}
+@media(min-width:901px) and (max-width:1100px){.landing-page #products{scroll-margin-top:180px}}

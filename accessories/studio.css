@@ -272,3 +272,13 @@ html:has(#allAccessories[open]){overflow:hidden}
   #cupPosition{font-size:13px}
   #coverOption{gap:5px;font-size:12px}
 }
+
+/* Reserve the same space while the product cards and store links initialize. */
+header>div:has(#shopNav[hidden]){min-height:72px}
+#products{min-height:146px}
+@media(max-width:960px){#products{min-height:123px}}
+@media(max-width:740px){
+  header>div:has(#shopNav[hidden]){min-height:106px}
+  header>div:has(#shopNav[hidden]) b{display:none}
+  #products{min-height:129px}
+}

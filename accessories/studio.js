@@ -693,6 +693,8 @@ async function connectShop(){
   $('shopFoot').textContent='Prices in USD before shipping and tax. Add each finished design to your MyMerchNow cart. Unsaved changes stay in this tab.';
   link.href='/index.html?openCart=1'+(test?'&mqdStripeTest=1':'');
   $('accessoryMode').textContent=test?'Stripe test · No live payments':'Preview · Ordering coming soon';
+  // Don't flash a preview-only warning while a live store checks availability.
+  $('accessoryMode').hidden=production&&!test;
   function showCart(){
     link.textContent='Cart ('+cart(localStorage).reduce((n,row)=>n+Number(row.totalQuantity||1),0)+')';
   }
@@ -803,6 +805,7 @@ async function connectShop(){
     }
   }
   $('accessoryShop').hidden=!enabled;
+  $('accessoryMode').hidden=enabled&&!test;
   if(!enabled)$('shopFoot').textContent='Preview only. Save your preview before closing or refreshing this tab.';
   refreshShop();
 }

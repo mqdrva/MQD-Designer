@@ -8,6 +8,7 @@ function loadVideo(video) {
   video.muted = true;
   video.defaultMuted = true;
   if (reduceMotion) video.removeAttribute('autoplay');
+  if (video.dataset.poster) video.poster = video.dataset.poster;
   video.src = video.dataset.videoSrc;
   video.load();
   // Mobile power/data-saving settings may require pressing the visible Play control.

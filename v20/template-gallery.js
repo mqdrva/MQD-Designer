@@ -4,10 +4,26 @@ const demo=new URLSearchParams(location.search).get('demo')==='1';
 const $=id=>document.getElementById(id), PAGE_SIZE=8;
 let designs=[],filter='All',page=0,side='Front',selected=0;
 const visible=()=>designs.filter(d=>filter==='All'||d.categories.includes(filter));
+function buildFilters(){
+ const categories=['All',...TEMPLATE_CATEGORIES.filter(c=>designs.some(d=>d.categories.includes(c)))];
+ $('filters').replaceChildren();
+ for(const category of categories){
+  const b=document.createElement('button'),count=document.createElement('span');
+  b.textContent=category;
+  count.className='count';
+  count.textContent=category==='All'?designs.length:designs.filter(d=>d.categories.includes(category)).length;
+  b.append(count);
+  b.dataset.category=category;
+  b.onclick=()=>{filter=category;page=0;render();};
+  $('filters').append(b);
+ }
+}
 function render(){
- const categories=['All',...TEMPLATE_CATEGORIES.filter(c=>designs.some(d=>d.categories.includes(c)))];$('filters').replaceChildren();
- for(const category of categories){const b=document.createElement('button');b.textContent=category;const count=document.createElement('span');count.className='count';count.textContent=category==='All'?designs.length:designs.filter(d=>d.categories.includes(category)).length;b.append(count);b.setAttribute('aria-pressed',String(category===filter));b.onclick=()=>{filter=category;page=0;render();};$('filters').append(b);}
- const matches=visible(),start=page*PAGE_SIZE;$('gallery').replaceChildren();
+ for(const b of $('filters').children)b.setAttribute('aria-pressed',String(b.dataset.category===filter));
+ const matches=visible();
+ page=Math.max(0,Math.min(page,Math.ceil(matches.length/PAGE_SIZE)-1));
+ const start=page*PAGE_SIZE;
+ $('gallery').replaceChildren();
  for(const [offset,design] of matches.slice(start,start+PAGE_SIZE).entries()){
   const card=document.createElement('article');card.className='card';const button=document.createElement('button');button.className='card-button';button.setAttribute('aria-label','Preview '+design.name);button.onclick=()=>{selected=start+offset;showPreview();$('designPreview').showModal();};
   const preview=document.createElement('div');preview.className='thumbnail';const image=document.createElement('img');image.src=design.previews[side];image.alt=design.name+' · '+side;image.loading='lazy';image.width=300;image.height=400;const badge=document.createElement('span');badge.className='view-badge';badge.textContent='View design ↗';preview.append(image,badge);
@@ -17,4 +33,37 @@ function render(){
 }
 function showPreview(){const matches=visible(),design=matches[selected];$('previewTitle').textContent=design.name;$('previewCategory').textContent=design.categories.join(' · ');$('largePreviews').replaceChildren();for(const view of ['Front','Back']){const figure=document.createElement('figure'),img=document.createElement('img'),label=document.createElement('figcaption');img.src=design.previews[view];img.alt=design.name+' · '+view;label.textContent=view;figure.append(img,label);$('largePreviews').append(figure);}$('customize').href=demo?'/index.html?templateDemo='+encodeURIComponent(design.id):'/index.html?template='+encodeURIComponent(design.id)+'&templateVersion='+encodeURIComponent(design.versionId);$('previousDesign').disabled=selected===0;$('nextDesign').disabled=selected===matches.length-1;$('designPosition').textContent=`${selected+1} / ${matches.length}`;}
 $('previousPage').onclick=()=>{page--;render();$('galleryStatus').scrollIntoView({block:'center'});};$('nextPage').onclick=()=>{page++;render();$('galleryStatus').scrollIntoView({block:'center'});};$('showFront').onclick=()=>{side='Front';render();};$('showBack').onclick=()=>{side='Back';render();};$('closePreview').onclick=()=>$('designPreview').close();$('previousDesign').onclick=()=>{selected--;showPreview();};$('nextDesign').onclick=()=>{selected++;showPreview();};$('designPreview').addEventListener('click',event=>{if(event.target===$('designPreview')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});
-try{if(demo){$('demoNotice').hidden=false;const {demoVersions}=await import('./template-demo.js');designs=demoVersions.map(v=>({id:v.template_id,versionId:v.id,name:v.name,categories:v.categories,garment:v.payload.product.name,range:v.range,previews:v.previews,draftStatus:v.draftStatus}));}else designs=(await templateRequest({action:'gallery'})).designs;render();}catch(error){$('galleryStatus').textContent=error.message;}
+
+async function loadGallery(){
+ const retry=$('retryGallery');
+ const retrying=!retry.hidden;
+ retry.hidden=true;
+ $('gallery').setAttribute('aria-busy','true');
+ $('galleryStatus').textContent='Loading designs…';
+ const request=new AbortController();
+ const timeout=setTimeout(()=>request.abort(),15000);
+ try{
+  if(demo){
+   $('demoNotice').hidden=false;
+   const {demoVersions}=await import('./template-demo.js');
+   designs=demoVersions.map(v=>({id:v.template_id,name:v.name,categories:v.categories,previews:v.previews}));
+  }else{
+   const result=await templateRequest({action:'gallery'},undefined,request.signal);
+   if(!Array.isArray(result.designs))throw new Error('Missing designs');
+   designs=result.designs;
+  }
+  buildFilters();
+  render();
+  $('showFront').disabled=$('showBack').disabled=!designs.length;
+  if(retrying)$('filters').firstElementChild?.focus();
+ }catch{
+  $('galleryStatus').textContent='Couldn’t load designs.';
+  retry.hidden=false;
+  if(retrying)retry.focus();
+ }finally{
+  clearTimeout(timeout);
+  $('gallery').removeAttribute('aria-busy');
+ }
+}
+$('retryGallery').onclick=loadGallery;
+void loadGallery();

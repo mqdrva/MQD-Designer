@@ -120,7 +120,8 @@ function mockupBlob(){
     // before the design upload even starts, so skip it on narrow screens.
     if(needsMaterializedUpload())return resolve(null);
     const src=document.getElementById('webgl');
-    if(!src)return resolve(null);
+    // A hidden, deferred or failed preview would upload a blank image.
+    if(!src||src.dataset?.previewReady==='false')return resolve(null);
     let settled=false;
     const finish=blob=>{if(settled)return;settled=true;resolve(blob||null);};
     setTimeout(()=>finish(null),4000);
