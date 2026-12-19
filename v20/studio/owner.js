@@ -1,4 +1,5 @@
 import {VIEWS} from '../everyday-contract.js'
+import {sheetPrintPlan,printQuantities} from '../dtf-print-plan.js'
 import {makeZip,safeArtworkName} from '../everyday-zip.js'
 async function digest(blob){
   const hash=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())
@@ -85,7 +86,7 @@ async function addGarment(entries,order,assets,fetchBlob) {
   entries.push({name:'order-sheet.json',data:JSON.stringify({...sheet,orderNumber:order.order_number,locations},null,2)})
 }
 
-async function addTransferOriginals(entries,design,assets,fetchBlob){
+async function transferEntries(entries,design,assets,fetchBlob){
   const {studio,transfers}=design
   const {sheets,sources}=transfers
   if(!sheets.length||sheets.length!==entries.length||sources.length!==transfers.fileCount)
@@ -94,33 +95,41 @@ async function addTransferOriginals(entries,design,assets,fetchBlob){
   // using the saved layout, independent of file names and storage row order.
   const pending=new Map(sources.map(src=>[src.source,src]))
   if(pending.size!==sources.length)throw Error('Duplicate transfer artwork reference.')
+  const plan=sheetPrintPlan(transfers,studio)
+  const prints=[],originals=[]
   for(const [index,sheet] of sheets.entries()){
     const zone='sheet-'+(index+1)
     const print=studio.files.find(f=>f.zone===zone)
-    if(!sheet.layers.length||!entries.some(entry=>entry.name===zone+'.png')||
+    const file=entries.find(entry=>entry.name===zone+'.png')
+    if(!sheet.layers.length||!file||
       print?.width!==3600||print.height!==4800||print.ppi!==300||
       transfers.inches!==12||transfers.heightInches!==16)
       throw Error('Missing or mismatched 12 × 16 print for '+zone+'. Reload the order.')
+    const first=plan.bySheet[index].number===index+1
+    if(first)prints.push(file)
     const prefix=sheets.length>1?zone+'/':''
     for(const {source} of sheet.layers){
       const src=pending.get(source)
       if(!src)throw Error('Missing or repeated artwork reference for '+zone+'.')
       const asset=oneAsset(assets,a=>a.zone_name===zone&&a.layer_id===String(source),zone+' artwork '+source)
       const name=originalName(prefix+'artwork-'+source,asset,src.originalFilename)
-      await addOriginal(entries,asset,name,src.sha256,fetchBlob)
+      // Check the original even when its sheet is a repeat.
+      await addOriginal(first?originals:[],asset,name,src.sha256,fetchBlob)
       pending.delete(source)
     }
   }
   if(pending.size)throw Error('Some artwork could not be matched to an approved sheet.')
+  if(plan.hasCopies)prints.unshift({name:'PRINT-QUANTITIES.txt',data:printQuantities(plan)})
+  return [...prints,...originals]
 }
 
 export async function studioZip(order,request,fetchBlob,assets=[]){
   // Check current payment and approval before fetching any supporting artwork.
-  const entries=await approvedFiles(order,request,fetchBlob)
+  let entries=await approvedFiles(order,request,fetchBlob)
   const {studio,transfers,everyday}=order.design_json
   if(assets.some(asset=>asset.order_id!==order.id))throw Error('The order changed. Reload before downloading.')
   if(everyday)await addGarment(entries,order,assets,fetchBlob)
-  if(transfers)await addTransferOriginals(entries,order.design_json,assets,fetchBlob)
+  if(transfers)entries=await transferEntries(entries,order.design_json,assets,fetchBlob)
   entries.push({name:'approval.json',data:JSON.stringify({studio,transfers,everyday},null,2)})
   return makeZip(entries)
 }
