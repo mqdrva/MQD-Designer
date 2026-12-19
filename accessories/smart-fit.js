@@ -1,4 +1,5 @@
 import {dimensions,panels,panelCap} from './catalog.js?v=metal1';
+import {imageBounds} from './placement.js?v=fill2';
 import {textLayout} from './art.js?v=all1';
 
 const styleKeys=['image','file','sample','background','text','font','bold','italic','color',
@@ -53,23 +54,36 @@ function offset(value,extent,limit,center,span,shift=0){
 // Each candidate is a new draft. Only the immutable upload and its decoded
 // image are shared. Never copy a product, paid upgrade, view, history or price.
 export function fitDesign(source,target,mode,g){
-  const s={...target,x:0,y:0,tx:0,ty:0,scale:100,size:100,view:'preview',angle:0};
+  const s={...target,x:0,y:0,tx:0,ty:0,scale:100,size:100,lockWrap:false,view:'preview',angle:0};
   for(const key of styleKeys)s[key]=source[key];
   const hasText=!!s.text.trim();
   const words=hasText?textBox(g,source):null;
   const photo=s.image?imageBox(source):null;
-  const group=photo?bounds(photo,words):null;
+  const fill=mode==='fill'&&!!photo;
+  const group=fill?photo:photo?bounds(photo,words):null;
+  // A single continuous wrap covers the printable area on drinkware.
+  // The mug template still excludes the handle and rim clearances.
+  if(fill&&s.p.round)s.layout='wrap';
   if(['canvas','metal','puzzle'].includes(s.p.id)){
     s.landscape=group?group.w>group.h:source.landscape
   }
   const {w,h}=panel(s),safe=safeArea(s);
   let tx=source.tx*safe.w/100,ty=safe.y+source.ty*safe.h/100,size=source.size;
   if(photo){
-    const base=imageBox(s);
-    if(mode==='fill'){
-      // Match the editor's Fill control, respecting its maximum zoom.
-      s.scale=Math.min(350,Math.ceil(100*Math.max(w/base.w,h/base.h)-1e-8))
+    if(fill){
+      s.scale=imageBounds(s).minimum;
+      const limit=imageBounds(s),placed=imageBox(s);
+      // Retain the point the customer put in the center of the source.
+      // Stop at the edge of the new crop, even with a very different shape.
+      const pan=(value,room)=>{
+        const max=s.p.id==='tumbler'?room:Math.min(45,room);
+        return max ? clamp(Math.round(value*2)/2,-max,max) : 0
+      };
+      s.x=pan(100*photo.x/photo.w*placed.w/w,limit.x);
+      s.y=pan(100*photo.y/photo.h*placed.h/h,limit.y);
+      s.lockWrap=s.p.id==='tumbler'
     }else{
+      const base=imageBox(s);
       // Scale the composition together, then keep both editable layers within
       // their limits even when the source had been dragged outside the panel.
       const k=Math.min(safe.w/group.w,safe.h/group.h);
@@ -97,7 +111,5 @@ export function fitDesign(source,target,mode,g){
   return s
 }
 export function fillsFace(s){
-  if(!s.image)return false;
-  const b=imageBox(s),{w,h}=panel(s);
-  return b.w>=w-1e-7&&b.h>=h-1e-7
+  return !!imageBounds(s)?.covered
 }

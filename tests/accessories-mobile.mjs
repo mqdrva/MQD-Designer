@@ -28,17 +28,39 @@ async function responsiveTest(){
     const click=el=>{ok(el&&!el.disabled&&!el.hidden,'unavailable '+el?.id);el.click()};
     const input=(el,value)=>{el.value=value;el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'))};
     const card=id=>doc.querySelector('#galleryGrid [data-product="'+id+'"]');
-    const open=async()=>{
+    const open=async(mode='fill')=>{
       click($('previewAll'));
       await until(()=>$('allAccessories').open&&!$('selectCopies').disabled,'preview');
       ok(doc.querySelectorAll('#galleryGrid canvas').length===9,'missing products');
-      ok(doc.querySelector('[data-fit=smart]').getAttribute('aria-pressed')==='true','default fit')
+      ok(doc.querySelector('[data-fit='+mode+']').getAttribute('aria-pressed')==='true','default '+mode)
     };
     const close=async()=>{click($('galleryClose'));await delay(60)};
     const verify=(el,w,h)=>{
       const r=el.getBoundingClientRect();
       ok(r.left>=-1&&r.right<=w+1&&r.top>=-1&&r.bottom<=h+1&&r.height>=43,w+'x'+h+' '+el.id+' '+JSON.stringify(r))
     };
+    function verifyRows(width){
+      const grid=$('galleryGrid'),r=grid.getBoundingClientRect();
+      let bottom=-Infinity;
+      for(const item of grid.children){
+        const b=item.getBoundingClientRect(),pic=item.querySelector('canvas').getBoundingClientRect();
+        const info=item.querySelector('.card-info').getBoundingClientRect(),mark=item.querySelector('.choice-mark');
+        ok(b.left>=r.left&&b.right<=r.right+1&&b.top>=bottom+7,'overlapping rows '+width+' '+item.innerText);
+        ok(pic.width>=80&&pic.height>=80&&pic.right<=info.left,'thumbnail overlap '+width);
+        ok(b.bottom>=info.bottom&&info.top>=b.top&&item.scrollHeight<=item.clientHeight+1,'label clipped '+width);
+        if(mark){
+          const tick=mark.getBoundingClientRect();
+          ok(tick.left>=info.right&&tick.right<=b.right,'check overlaps text '+width);
+          item.scrollIntoView({block:'center'});
+          for(const target of [mark,item.querySelector('canvas'),item.querySelector('.card-price')]){
+            const t=target.getBoundingClientRect(),hit=doc.elementFromPoint(t.left+t.width/2,t.top+t.height/2);
+            ok(hit?.closest('.gallery-item')===item,'wrong tap target '+width+' '+item.innerText)
+          }
+          bottom=item.getBoundingClientRect().bottom;
+        }else bottom=b.bottom;
+      }
+      grid.scrollTop=0
+    }
     await until(()=>$('name').textContent.includes('Metal')&&$('brandLogo').naturalWidth,'portrait');
     click(doc.querySelector('#swatches [aria-label=Black]'));
     const photo=doc.createElement('canvas');photo.width=1200;photo.height=1800;
@@ -63,6 +85,7 @@ async function responsiveTest(){
         const c=b.querySelector('canvas'),data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
         ok(data.some((v,i)=>i%4===3&&v>220),'blank '+b.innerText)
       }
+      if(w<=740||h<=510)verifyRows(w);
       grid.scrollTop=grid.scrollHeight;
       ok(grid.lastElementChild.getBoundingClientRect().bottom<=$('copySelected').getBoundingClientRect().top+1,'last card obscured '+w);
       grid.scrollTop=0
@@ -70,7 +93,8 @@ async function responsiveTest(){
     frame.width=390;frame.height=844;
     click($('selectCopies'));ok($('copySelected').textContent.includes('8'),'select all');
     click($('selectCopies'));ok($('copySelected').disabled,'clear all');
-    click(doc.querySelector('[data-fit=fill]'));await until(()=>!$('selectCopies').disabled,'fill');
+    click(doc.querySelector('[data-fit=smart]'));await until(()=>!$('selectCopies').disabled,'smart');
+    ok(doc.querySelector('[data-fit=smart]').getAttribute('aria-pressed')==='true','smart option');
     await close();await open();
     click(card('slate'));click(card('mug'));click($('copySelected'));await delay(140);
     ok(!$('allAccessories').open&&$('name').textContent==='Rock photo slate','first copy');
@@ -78,6 +102,8 @@ async function responsiveTest(){
     verify($('copyNext'),390,844);verify($('copyBack'),390,844);verify($('proof'),390,844);
     input($('text'),'Slate only');click($('copyNext'));
     ok($('name').textContent==='Coffee mug'&&$('text').value==='Orlando 2026','second copy');
+    ok(+$('scale').value>350&&+$('scale').value===+$('scale').max,'wide mug wrap fill');
+    ok(doc.querySelector('#layouts [data-layout=wrap]').getAttribute('aria-pressed')==='true','printable wrap');
     click($('copyBack'));ok($('text').value==='Orlando 2026'&&$('name').textContent.includes('Metal'),'original');
     await open();click(card('slate'));click($('copySelected'));
     ok($('replaceCopies').open,'missing confirmation');click($('keepCopies'));await close();
@@ -123,7 +149,26 @@ async function responsiveTest(){
     click($('lockWrap'));click($('moveRight'));ok(+$('moveX').value===1,'free move');
     click(doc.querySelector('#products [data-id=mug]'));ok($('cupPosition').hidden,'tumbler only');
     click(doc.querySelector('#products [data-id=tumbler]'));ok(+$('moveX').value===1,'draft position');
-    output.textContent='PASS six layouts, photo upload, Smart Fit, nine previews, selective copy, replacement, tumbler reframe, lock and undo'
+    // Reproduce the phone path after the user zoomed and lowered the source.
+    click($('fill'));click($('larger'));click($('moveLeft'));input($('moveY'),21);
+    await open();
+    for(const [w,h] of [[320,480],[375,667],[390,844],[393,852],[414,896],[428,926],[568,320],[852,393]]){
+      frame.width=w;frame.height=h;await delay(70);
+      verifyRows(w);
+      for(const key of ['galleryClose','copySelected','selectCopies'])verify($(key),w,h)
+    }
+    frame.width=390;frame.height=844;await delay(80);
+    const mouse=card('mousepad');mouse.scrollIntoView({block:'center'});
+    click(mouse.querySelector('canvas'));
+    ok(mouse.getAttribute('aria-pressed')==='true'&&$('copySelected').textContent==='Copy to 1 product','mouse pad selection');
+    click($('copySelected'));await delay(90);
+    ok($('name').textContent==='Mouse pad'&&+$('scale').value===150&&$('text').value==='Tumbler','mouse pad fill');
+    click($('copyBack'));ok(+$('moveX').value===-1&&+$('moveY').value===21&&+$('scale').value===176&&$('lockWrap').checked,'original framing');
+    await open();click(doc.querySelector('[data-fit=smart]'));await until(()=>!$('selectCopies').disabled,'smart re-fit');
+    click(card('magnet'));click($('copySelected'));
+    ok($('name').textContent==='Fridge magnet'&&+$('scale').value<100,'Smart Fit remains available');
+    click($('remove'));await open('smart');ok($('copyModes').hidden,'text-only fallback');await close();
+    output.textContent='PASS phone rows, tap targets, edge-to-edge tumbler to mouse pad, Smart Fit, nine previews, selection, replacement and undo'
   }catch(e){output.textContent='FAIL '+e.message+' '+e.stack?.split('\n')[1]}
   await fetch('/result',{method:'POST',body:output.textContent})
 }

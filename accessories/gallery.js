@@ -1,6 +1,6 @@
 import {priceLabel,printSize} from './catalog.js?v=metal1';
 import {previewArt,surface,board,projection} from './art.js?v=all1';
-import {fitDesign,fillsFace} from './smart-fit.js?v=all1';
+import {fitDesign,fillsFace} from './smart-fit.js?v=fill2';
 
 const $=id=>document.getElementById(id);
 function element(tag,cls,text){
@@ -44,10 +44,11 @@ export function setupGallery({drafts,readyText,apply,loading,hasDesign}){
     const pic=surface(460,340),info=element('span','card-info'),label=element('small','');
     pic.setAttribute('aria-hidden','true');
     info.append(element('span','',p.name),element('span','card-price',priceLabel(p,target.raised)));
-    button.append(pic,info,label);label.hidden=true;
+    info.append(label);label.hidden=true;
+    button.append(pic,info);
     grid.append(button);
     if(current){
-      button.append(element('span','original-label','Original'));
+      info.append(element('span','original-label','Original'));
       thumbnail(pic,{...source,angle:0});
       return
     }
@@ -73,8 +74,8 @@ export function setupGallery({drafts,readyText,apply,loading,hasDesign}){
     ready=false;selection();
     for(const b of modes.children)b.setAttribute('aria-pressed',String(mode===b.dataset.fit));
     hint.textContent=source.sample?'Sample preview. Upload a photo or add text before ordering.':
-      mode==='fill'?'Fills each print area. Edges may be cropped. Check each copy before ordering.':
-      'Keeps the full design in view. Choose products to copy to, then review each one.';
+      mode==='fill'?'Tap products to copy. Images fill the print area and may be cropped.':
+      'Tap products to copy. Smart Fit keeps the full design visible.';
     const queue=[...cards];
     function step(){
       if(!dialog.open)return;
@@ -83,7 +84,8 @@ export function setupGallery({drafts,readyText,apply,loading,hasDesign}){
         const s=fitDesign(source,target,mode,measure);
         const notes=[];
         if(hasDesign(target))notes.push('Existing design');
-        if(mode==='fill'&&!fillsFace(s))notes.push('Max zoom reached');
+        if(mode==='fill'&&!fillsFace(s))throw Error('Incomplete coverage');
+        if(mode==='fill'&&s.p.round)notes.push(s.p.id==='mug'?'Wrap':'Full wrap');
         if(s.image&&printSize(s)<150)notes.push('Low resolution');
         if(s.raised)notes.push('Raised print');
         entry.label.textContent=notes.join(' · ');
@@ -123,10 +125,10 @@ export function setupGallery({drafts,readyText,apply,loading,hasDesign}){
   };
   return async draft=>{
     if(dialog.open)return;
-    original=draft;source={...draft};mode='smart';ready=false;
+    original=draft;source={...draft};mode=source.image?'fill':'smart';ready=false;
     const opening=source;
     grid.replaceChildren();cards.clear();chosen.clear();selection();
-    modes.hidden=false;
+    modes.hidden=!source.image;
     for(const b of modes.children){
       b.disabled=true;b.setAttribute('aria-pressed',String(b.dataset.fit===mode))
     }

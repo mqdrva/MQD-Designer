@@ -1,9 +1,9 @@
-import {wrapBounds,confineWrap} from './placement.js?v=move1';
-import {setupGallery} from './gallery.js?v=all1';
+import {imageBounds,maxScale,wrapBounds,confineWrap} from './placement.js?v=fill2';
+import {setupGallery} from './gallery.js?v=fill2';
 import {preparePhoto} from './photo.js?v=phone1';
 import {TEXT_FONTS} from '../v20/text-fonts.js';
 import {accessoryNavigation} from './navigation.js';
-import {products,priceLabel,unitPriceCents,isMugWrap,mugPrintSpec,dollars,initial,dimensions,panels,printSize,printPixels,allowedLayout,panelCap} from './catalog.js?v=metal1';
+import {products,priceLabel,unitPriceCents,isMugWrap,mugPrintSpec,dollars,initial,dimensions,printSize,printPixels,allowedLayout} from './catalog.js?v=metal1';
 import {accessoryFamily,accessoryFont,surface,flatArt,previewArt,board,projection,metalDensity} from './art.js?v=all1';
 import {createViewer} from './drinkware.js';
 const $=id=>document.getElementById(id),proof=$('proof'),stage=$('stage');
@@ -220,6 +220,8 @@ function sync(){
   choose('tabs','mode',s.view);choose('orientation','wide',Number(s.landscape));choose('layouts','layout',s.layout);
   choose('angles','angle',s.angle);choose('products','id',p.id);
   $('spin').value=s.angle;
+  s.scale=Math.min(s.scale,maxScale(s));
+  $('scale').max=maxScale(s);
   $('scale').min=s.lockWrap?wrapBounds(s)?.minimum||10:10;
   for(let key of keys)$(key).value=s[key];
   showBackground();showReview();
@@ -253,7 +255,7 @@ const openGallery=setupGallery({
   apply(original,changes){
     for(const [target,design] of changes){
       const before=snapshot(target),u=ui(target);
-      Object.assign(target,design,{lockWrap:false});
+      Object.assign(target,design);
       u.photo=null;u.layer=target.image||target.sample?'art':'text';u.show=false;
       remember(before,target);productCards.get(target)()
     }
@@ -341,16 +343,11 @@ $('center').onclick=()=>action(()=>{
 });
 $('fit').onclick=()=>action(()=>{center();state.scale=100;state.lockWrap=false});
 $('fill').onclick=()=>{
-  const [w,h]=dimensions(state);
   if(!state.image)return;
-  const width=w*panels(state)[0][1]/state.image.width,height=h/state.image.height;
-  const cap=panelCap(state);
-  const fill=Math.ceil(100*Math.max(width,height)/Math.min(width*cap,height)-1e-8);
   action(()=>{
-    center();state.scale=Math.min(350,fill);
-    state.lockWrap=!!wrapBounds(state)?.covered
-  });
-  if(fill>350)$('result').textContent='Image is too narrow or wide to fill this area at maximum zoom.'
+    center();state.scale=imageBounds(state).minimum;
+    state.lockWrap=!!wrapBounds(state)
+  })
 };
 function resetArt(useSample){
   action(()=>{
@@ -458,7 +455,7 @@ function selected(){
 }
 function fields(layer=selected()){
   if(layer==='text')return {x:'tx',y:'ty',size:'size',min:25,max:220};
-  return {x:'x',y:'y',size:'scale',min:state.lockWrap?wrapBounds(state)?.minimum||10:10,max:350}
+  return {x:'x',y:'y',size:'scale',min:state.lockWrap?wrapBounds(state)?.minimum||10:10,max:maxScale(state)}
 }
 function direct(){return state.view==='edit'||(!state.p.round&&state.angle===0)}
 function clamp(v,min=-45,max=45){return Math.max(min,Math.min(max,Math.round(v)))}
@@ -509,7 +506,7 @@ function showPosition(layer,f){
   if(!visible)return;
   $('moveTitle').textContent=layer==='text'?'Move text':'Move artwork';
   $('coverOption').hidden=!bounds;
-  $('lockWrap').disabled=!bounds||bounds.minimum>350;
+  $('lockWrap').disabled=!bounds;
   $('lockWrap').checked=!!state.lockWrap;
   for(const {axis,control,less,more} of positionAxes){
     const limit=moveLimit(axis,layer,bounds),value=state[f[axis]];
@@ -518,8 +515,7 @@ function showPosition(layer,f){
     if(+control.value!==value)control.value=value;
     less.disabled=value<=-limit;more.disabled=value>=limit
   }
-  if(bounds&&bounds.minimum>350)$('guide').textContent='This image is too wide or tall to cover the entire wrap.';
-  else if(bounds&&state.lockWrap)$('guide').textContent=state.scale<350?
+  if(bounds&&state.lockWrap)$('guide').textContent=state.scale<f.max?
     'Image edges stay covered. Tap + for more room to move.':'Image edges stay covered at maximum zoom.';
   else if(bounds&&!bounds.covered)$('guide').textContent='Part of the wrap is outside the image. Tap Fill for edge-to-edge coverage.';
   else if(!direct())$('guide').textContent='Drag the tumbler to turn it. Use the arrows or sliders to move your design.'

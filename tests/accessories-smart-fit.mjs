@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {createCanvas} from '@napi-rs/canvas';
 import {products,initial,dimensions,panels,printPixels,accessoryRate} from '../accessories/catalog.js';
-import {wrapBounds,confineWrap} from '../accessories/placement.js';
+import {maxScale,wrapBounds,confineWrap} from '../accessories/placement.js';
 import {flatArt,board,projection} from '../accessories/art.js';
 import {fitDesign,fillsFace,safeArea,textBox} from '../accessories/smart-fit.js';
 import {orderSpec,submitAccessory,cart} from '../accessories/order.js';
@@ -58,7 +58,13 @@ for(const from of products){
         if(to.id==='keychain')assert(safeArea(copy).y-safeArea(copy).h/2>=-.331*to.h);
         if(copy.image){
           const fill=fitDesign(original,old,'fill',measure);
-          assert(fillsFace(fill)||fill.scale===350);assert.equal(fill.file,original.file)
+          assert(fillsFace(fill),from.id+' to '+to.id+' '+layout);
+          assert(fill.scale<=maxScale(fill));assert.equal(fill.file,original.file);
+          assert.equal(fill.layout,to.round?'wrap':'face');
+          assert.equal(fill.lockWrap,to.id==='tumbler');
+          assert.equal(orderSpec(fill,1).unitCents,to.priceCents);
+          for(const key of styles)assert.equal(fill[key],original[key]);
+          assertPlacement({...fill,image:null})
         }
         copy.text='edited';
         assert.notEqual(copy.text,original.text);assert.equal(old.text,'Existing design');
@@ -125,7 +131,6 @@ console.log('PASS',n,'Smart Fit combinations, all product renderers, full-size p
   for(const [w,h] of [[400,600],[800,400],[930,820],[600,600],[1300,330],[550,1640],[1170,720],[2000,230],[250,1800]]){
     const s=make(w,h);
     assert.deepEqual(printPixels(s),[2790,2460]);
-    if(wrapBounds(s).minimum>350){confineWrap(s);assert.equal(s.lockWrap,false);continue}
     for(const scale of [100,230,350]){
       for(const dir of [-1,1]){
         Object.assign(s,{x:dir*600,y:dir*600,scale});
@@ -153,5 +158,43 @@ console.log('PASS',n,'Smart Fit combinations, all product renderers, full-size p
   confineWrap(unprotected);assert.equal(unprotected.y,40);assert(!wrapBounds(unprotected).covered);
   assert.equal(wrapBounds({...lowered,layout:'both'}),null);
   assert.equal(wrapBounds({...lowered,p:products.find(p=>p.id==='mug')}),null);
-  console.log('PASS',count,'full-resolution wraps checked at four outer edges, zoom, pricing and lock fallback');
+  console.log('PASS',count,'full-resolution wraps checked at four outer edges, zoom, pricing and coverage lock');
+}
+
+// Cover must reach all four edges of the actual print file, even after moving
+// a full wrap on the source. No background is set that could hide blank strips.
+{
+  const panoramic=fixture(1500,120),tall=fixture(120,1200);
+  let checked=0;
+  for(const photo of [portrait,wide,square,panoramic,tall]){
+    const original=Object.freeze(make(product('tumbler'),{...photo,layout:'wrap',x:-1,y:21,scale:176}));
+    for(const p of products){
+      const dest=make(p,{layout:p.round?'both':'face',raised:!!p.round});
+      const copy=fitDesign(original,dest,'fill',measure);
+      const spec=orderSpec(copy,1),[w,h]=spec.pixels;
+      const c=flatArt(copy,Math.max(w,h)).c,g=c.getContext('2d');
+      assert.deepEqual([c.width,c.height],spec.pixels);
+      assert.equal(copy.background,null);
+      assert.equal(copy.raised,!!p.round);
+      assert.equal(copy.file,photo.file);
+      if(p.id==='mug'){
+        assert.equal(spec.wrapClearanceInches.eachSideOfHandle,1.25);
+        assert.equal(spec.wrapClearanceInches.top,0.5);
+        if(photo===portrait)assert(copy.scale>350)
+      }
+      if(p.id==='mousepad'&&photo===portrait){
+        assert.equal(copy.scale,150);assert.equal(copy.x,0);assert.equal(copy.y,18);
+        assert.equal(fillsFace({...copy,x:1}),false);
+        assert(fitDesign(original,dest,'smart',measure).scale<100)
+      }
+      for(const rect of [[0,0,1,h],[w-1,0,1,h],[0,0,w,1],[0,h-1,w,1]]){
+        const data=g.getImageData(...rect).data;
+        for(let i=3;i<data.length;i+=4)if(data[i]!==255){
+          assert.fail('blank edge '+[p.id,photo.image.width,photo.image.height,copy.scale,copy.x,copy.y,rect,i,data[i]])
+        }
+      }
+      c.width=c.height=1;checked++
+    }
+  }
+  console.log('PASS',checked,'full-size copies, including a repositioned tumbler to a mouse pad, all print edges covered')
 }
