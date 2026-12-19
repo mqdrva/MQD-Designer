@@ -1,4 +1,5 @@
 import { crc32 } from './everyday-zip.js';
+import { sheetPrintPlan, printQuantities } from './dtf-print-plan.js';
 
 const DPI = 300;
 const inch = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
@@ -55,13 +56,15 @@ export function renderTransferMeasurements(section, layout) {
   }
 }
 
-export function transferMeasurementsCsv(layout) {
+export function transferMeasurementsCsv(layout, plan=sheetPrintPlan(layout)) {
   const rows = [['Sheet','Graphic','Original filename','Width (in)','Height (in)','Left (in)','Top (in)','Individual print PNG','Full sheet PNG']];
-  for (const sheet of transferProductionSheets(layout)) {
-    for (const { number, originalName, layer, printFile } of sheet.graphics) {
+  const sheets = transferProductionSheets(layout);
+  for (const sheet of sheets) {
+    const printed = sheets[plan.bySheet[sheet.number-1].number-1];
+    for (const { number, originalName, layer } of sheet.graphics) {
       // Uploaded filenames are data even when a spreadsheet opens the CSV.
       const filename = /^[\s\u0000-\u001f]*[=+@-]|^[\t\r\n]/.test(originalName) ? "'" + originalName : originalName;
-      rows.push([sheet.side || sheet.number,number,filename,layer.width,layer.height,layer.x,layer.y,printFile || '','print/' + sheet.name + '.png']);
+      rows.push([sheet.side || sheet.number,number,filename,layer.width,layer.height,layer.x,layer.y,printed.graphics[number-1].printFile || '','print/' + printed.name + '.png']);
     }
   }
   return rows.map(row => row.map(cell => '"' + String(cell).replaceAll('"', '""') + '"').join(',')).join('\r\n') + '\r\n';
@@ -221,10 +224,12 @@ async function printPng(canvas, name) {
 
 export async function transferProductionZip(detail, fetchBlob) {
   const layout = detail.order.design_json.transfers;
+  const plan = sheetPrintPlan(layout);
   const zip = new window.JSZip();
   const root = zip.folder(detail.order.order_number + '-transfers');
   root.file('layout.json', JSON.stringify(layout, null, 2));
-  root.file('graphic-measurements.csv', transferMeasurementsCsv(layout));
+  root.file('graphic-measurements.csv', transferMeasurementsCsv(layout, plan));
+  if (plan.hasCopies) root.file('PRINT-QUANTITIES.txt', printQuantities(plan, 'print/'));
   if (layout.measurements) {
     root.file('print-instructions.txt', [
       measurementSummary(layout),
@@ -237,13 +242,14 @@ export async function transferProductionZip(detail, fetchBlob) {
   }
   root.file('print-instructions.txt', [
     layout.inches + ' × ' + (layout.heightInches ?? layout.inches) + ' inches per full sheet at ' + DPI + ' pixels/inch.',
-    'Print at actual size. Each numbered full-sheet PNG is a separate sheet.',
+    plan.hasCopies ? 'Print at actual size using the copy counts in PRINT-QUANTITIES.txt.' : 'Print at actual size. Each numbered full-sheet PNG is a separate sheet.',
     'Individual PNGs show each placed artwork after crop, sized to the nearest pixel. Use graphic-measurements.csv for the exact dimensions in inches.',
     'Left and top coordinates are measured from the top-left of each sheet. The layout records stacking from bottom to top.',
     'Originals retain the uploaded resolution. Review the source resolution and printer-specific mirroring before pressing.'
   ].join('\n') + '\n');
   const graphicCanvas = document.createElement('canvas');
   for (const sheet of transferProductionSheets(layout)) {
+    if (plan.bySheet[sheet.number-1].number !== sheet.number) continue;
     const canvas = document.createElement('canvas');
     canvas.width = layout.inches * DPI;
     canvas.height = (layout.heightInches ?? layout.inches) * DPI;

@@ -9,6 +9,8 @@ const sharp=createRequire(new URL('../studio-server/package.json',import.meta.ur
 import JSZip from 'jszip'
 import {hashBytes,ownerStudioFiles,approvedStudio} from '../supabase/functions/_shared/mqd-studio.js'
 import {studioZip,approvedFiles} from '../v20/studio/owner.js'
+import {sheetPrintPlan} from '../v20/dtf-print-plan.js'
+import {transferMeasurementsCsv} from '../v20/transfer-production-package.js'
 import {preview,imageLayer} from '../studio-server/render.mjs'
 import {everydayRetailPricing} from '../supabase/functions/_shared/mqd-everyday.js'
 import {buildEverydaySubmission} from '../v20/everyday-checkout.js'
@@ -125,6 +127,54 @@ const submit=async(form,kind)=>{
     const single=await studioZip(one,async()=>({files:files.slice(0,1)}),store.read,saved.slice(0,2))
     const prior=await JSZip.loadAsync(await single.arrayBuffer(),{checkCRC32:true})
     assert(prior.file('originals/artwork-1-logo.png')&&prior.file('originals/artwork-2-logo.png'))
+
+    // Sheet 3 repeats sheet 1 with new upload numbers and a different filename.
+    const repeated=structuredClone(paid)
+    const {studio:lock,transfers:layout}=repeated.design_json
+    const copy=structuredClone(layout.sheets[0])
+    const additional=copy.layers.map(layer=>{
+      const original=layer.source
+      const source=++layout.fileCount
+      layer.source=source
+      layout.sources.push({...layout.sources[original-1],source,originalFilename:'repeat.png'})
+      lock.settings.layers.push(structuredClone(lock.settings.layers[original-1]))
+      return {...saved.find(a=>a.layer_id===String(original)),layer_id:String(source),zone_name:'sheet-3'}
+    })
+    layout.sheets.push(copy)
+    lock.files.push({...lock.files[0],zone:'sheet-3'})
+    const getCopies=async()=>({files:[...files,{...files.find(f=>f.zone==='sheet-1'),zone:'sheet-3'}]})
+    const pack=await studioZip(repeated,getCopies,store.read,[...saved,...additional])
+    const archive=await JSZip.loadAsync(await pack.arrayBuffer(),{checkCRC32:true})
+    assert(archive.file('sheet-1.png')&&archive.file('sheet-2.png'))
+    assert(!Object.keys(archive.files).some(path=>path.includes('sheet-3')))
+    const guide=await archive.file('PRINT-QUANTITIES.txt').async('string')
+    assert.match(guide,/Print 2 copies for sheets 1, 3/)
+    assert.match(guide,/Print 1 copy for sheet 2/)
+    assert.equal(JSON.parse(await archive.file('approval.json').async('string')).studio.files.length,3)
+    await assert.rejects(studioZip(repeated,getCopies,store.read,saved),/sheet-3 artwork/)
+    const damaged=additional.map(row=>({...row,download_url:'damaged'}))
+    await assert.rejects(studioZip(repeated,getCopies,url=>url==='damaged'?new Blob(['changed']):store.read(url),[...saved,...damaged]),/Original artwork verification failed/)
+    const csv=transferMeasurementsCsv(layout)
+    assert.match(csv,/"3","1".*"print\/individual\/sheet-1\/graphic-1.png","print\/sheet-1.png"/)
+    assert(!csv.includes('sheet-3.png'))
+    const pair={...layout,sheets:[layout.sheets[0],copy]}
+    assert.deepEqual(sheetPrintPlan(pair).groups.map(g=>g.sheets),[[1,2]])
+    assert.equal(sheetPrintPlan({...pair,sku:'other'}).groups.length,2)
+    assert.equal(sheetPrintPlan({...pair,sources:[]}).groups.length,2)
+    for(const change of [
+      t=>{t.sheets[2].layers[0].x+=.001},
+      t=>{t.sheets[2].layers[0].width+=.001},
+      t=>{t.sheets[2].layers[1].crop.left+=.01},
+      t=>{t.sheets[2].layers.reverse()},
+      t=>{t.sources[3].sha256='0'.repeat(64)},
+      t=>{delete t.sources[3].sha256},
+      (t,s)=>{s.settings.layers[3].angle+=1},
+      (t,s)=>{s.files[2].sha256='0'.repeat(64)}
+    ]){
+      const {transfers:t,studio:s}=structuredClone(repeated.design_json)
+      change(t,s)
+      assert.equal(sheetPrintPlan(t,s).groups.length,3,String(change))
+    }
   }
   for(const file of files){
     const bytes=await zip.file(file.zone+'.png').async('nodebuffer')

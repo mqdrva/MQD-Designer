@@ -1,6 +1,7 @@
-import {approvedFiles, studioZip} from './studio/owner.js?v=dtf-sheets-1';
+import {approvedFiles, studioZip} from './studio/owner.js?v=dtf-copies-1';
+import {sheetPrintPlan} from './dtf-print-plan.js';
 import {accessoryProductionZip} from './accessory-production.js?v=metal1';
-import {renderTransferMeasurements,transferProductionZip} from './transfer-production-package.js?v=custom-sublimation';
+import {renderTransferMeasurements,transferProductionZip} from './transfer-production-package.js?v=dtf-copies-1';
 import {makeGameProductionPackage} from '/shirt-games/production.js';
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/+esm';
 import {requireAdminMfa} from './admin-security.js?v=1';
@@ -88,12 +89,22 @@ function renderSavedDesign(saved){
 function metadataButton(label,filename,data){const button=document.createElement('button');button.type='button';button.className='file-button';button.textContent=label;button.onclick=()=>downloadJSON(filename,data);return button;}
 function renderAssets(detail){
   const host=$('assetGroups');host.innerHTML='';const assets=detail.assets||[],zoneFiles=assets.filter(a=>a.layer_type==='zone'),artwork=assets.filter(a=>a.layer_type==='image'),textAssets=assets.filter(a=>a.layer_type==='text');
+  const {transfers,studio}=detail.order.design_json||{};
+  const plan=transfers?.sku==='dtf-sheet'?sheetPrintPlan(transfers,studio):null;
+  if(plan?.hasCopies){
+    const info=document.createElement('p');
+    info.textContent=plan.bySheet.length+' sheets ordered. '+plan.groups.map(g=>g.name+'.png × '+g.sheets.length).join(' · ')+'. See PRINT-QUANTITIES.txt in the ZIP.';
+    host.append(info);
+  }
   $('zoneFallback').classList.toggle('hidden',isEverydayOrder(detail)||['accessories','transfers'].includes(detail.order?.design_json?.range)||zoneFiles.length>0);
   if(detail.order.design_json?.studio){
     const heading=document.createElement('h4');heading.textContent='MQD Studio · Approved print files';host.append(heading);
-    for(const file of detail.order.design_json.studio.files){
+    for(const file of studio.files){
+      const group=plan?.groups.find(g=>g.name===file.zone);
+      if(plan?.hasCopies&&!group)continue;
       const b=document.createElement('button');b.type='button';b.className='file-button';
       b.textContent=file.zone+' · '+file.width+' × '+file.height+' · PNG';
+      if(group?.sheets.length>1)b.textContent+=' · Print '+group.sheets.length+' copies';
       b.onclick=async()=>{b.disabled=true;try{
         const [entry]=await approvedFiles(detail.order,request,fetchBlob,file.zone);
         downloadBlob(safePart(detail.order.order_number)+'-'+entry.name,entry.data);
