@@ -1,4 +1,4 @@
-import {approvedFiles, studioZip} from './studio/owner.js?v=views1';
+import {approvedFiles, studioZip} from './studio/owner.js?v=dtf-sheets-1';
 import {accessoryProductionZip} from './accessory-production.js?v=metal1';
 import {renderTransferMeasurements,transferProductionZip} from './transfer-production-package.js?v=custom-sublimation';
 import {makeGameProductionPackage} from '/shirt-games/production.js';
