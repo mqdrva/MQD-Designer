@@ -106,14 +106,18 @@ applyGarmentMappings(seed);
 const editorParams=new URLSearchParams(location.search);
 const ownerMode=editorParams.get('owner')==='1';
 document.body.classList.toggle('owner-mode',ownerMode);
-let catalog=JSON.parse(localStorage.getItem('mqd-catalog')||'null')||seed;
+let catalog=seed;
+try{
+  const saved=JSON.parse(localStorage.getItem('mqd-catalog')||'null');
+  if(Array.isArray(saved)&&saved.length&&saved.every(p=>p?.id&&p.name&&p.zones?.length&&p.templates))catalog=saved;
+}catch{ /* A damaged or unavailable browser cache must not block the designer. */ }
 applyGarmentMappings(catalog);
 // Keep the approved Mask model current even when an older catalog remains in browser storage.
 const seedMaskModel=seed.find(p=>p.id==='mask')?.model;
 const catalogMask=catalog.find(p=>p.id==='mask');
 if(catalogMask&&seedMaskModel)catalogMask.model=seedMaskModel;
-const initialHat=editorParams.get('product')==='hat'&&catalog.find(entry=>entry.id==='hat');
-let product=initialHat||catalog[0],activeZone=product.zones[0],activeLayerId=null,layerSeq=1;
+const initialProduct=catalog.find(entry=>entry.id===editorParams.get('product'));
+let product=initialProduct||catalog[0],activeZone=product.zones[0],activeLayerId=null,layerSeq=1;
 const designs={};
 const history=[],future=[];
 function mobileEditorView(){return window.matchMedia('(max-width:850px)').matches;}
@@ -1512,11 +1516,7 @@ function renderLayerPanel(){
     addAll.onclick=()=>{
       const layer=activeLayer();
       if(!layer||layer.type!=='image'||layer.libraryAssetId)return;
-      const zones=product.zones.filter(zone=>zone!==activeZone&&zoneState(zone).layers.length<maxZoneLayers(product,zone));
-      if(!zones.length){alert('No additional print zones are available.');return;}
-      snapshot();
-      for(const zone of zones)duplicateLayerIntoZone(layer,zone);
-      renderAll();
+      cloneActiveToAllZones();
     };
     row.append(select,addOne);
     customerImageActions.append(title,row,addAll);
@@ -1785,6 +1785,7 @@ function savePreviewBlob(blob,filename){
  setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 async function downloadMockupPNG(){
+ if(!flatMockup?.isActive()&&!previewPaneVisible())document.querySelector('[data-mobile-pane="preview"]')?.click();
  const blob=await captureVisiblePreview();
  savePreviewBlob(blob,product.id+'-mockup.png');
 }
@@ -1819,7 +1820,11 @@ async function share3DScreenshot(){
  }
 }
 $('downloadMockup').onclick=downloadMockupPNG;
-function captureVisiblePreview(){return flatMockup?.isActive()?flatMockup.capture():captureCurrent3DPreview();}
+async function captureVisiblePreview(){
+ if(flatMockup?.isActive())return flatMockup.capture();
+ if(!await waitForPreview())return null;
+ return captureCurrent3DPreview();
+}
 flatMockup=installFlatMockup({getProduct:()=>product,drawZone:zone=>{
  const canvas=document.createElement('canvas'),ratio=zoneDesignAspect(zone);
  const max=1000;canvas.width=ratio>=1?max:Math.max(1,Math.round(max*ratio));canvas.height=ratio>=1?Math.max(1,Math.round(max/ratio)):max;
@@ -2274,6 +2279,64 @@ function rebuildGarmentPreview(){
 // @mapping-end rebuildGarmentPreview
 
 let garmentLoadVersion=0;
+// Keep the approved model loader intact. Only defer its first call while the
+// shopper is in the phone's 2D workspace or has arrived directly in the cart.
+let enteredCart=editorParams.get('openCart')==='1';
+let previewState='idle',previewTimeout;
+function previewStatus(state){
+  previewState=state;
+  clearTimeout(previewTimeout);
+  // Let a slow response finish, but offer a retry if the network stalls.
+  if(state==='loading')previewTimeout=setTimeout(()=>previewStatus('error'),30000);
+  $('webgl').dataset.previewReady=String(state==='ready');
+  const status=$('previewStatus');
+  status.hidden=state==='ready';
+  $('previewMessage').textContent=state==='loading'?'Loading 3D preview…':
+    state==='error'?'3D preview unavailable. You can still design in 2D.':'';
+  $('retryPreview').hidden=state!=='error';
+}
+window.addEventListener('mqd:garment-loading',()=>previewStatus('loading'));
+for(const state of ['ready','error']){
+  window.addEventListener('mqd:garment-'+state,event=>{
+    if(event.detail.loadVersion===garmentLoadVersion)previewStatus(state);
+  });
+}
+function startPreview(){
+  try{loadGarment();}
+  catch(error){
+    window.dispatchEvent(new CustomEvent('mqd:garment-error',{detail:{productId:product.id,loadVersion:garmentLoadVersion,message:error.message}}));
+  }
+}
+function loadVisibleProduct(){
+  // Sweatpants derive their flat cutlines from the mesh. Once a model is in
+  // flight, always switch through the loader so it can retire stale resources.
+  if(garmentLoadVersion||editorParams.has('mqdCapture'))startPreview();
+  else ensurePreview();
+}
+function ensurePreview(){
+  if(previewState==='idle'&&!enteredCart&&(previewPaneVisible()||product.id==='sweat-pants'))startPreview();
+}
+function waitForPreview(){
+  // A 2D front/back copy can need the mesh even with the preview hidden.
+  if(previewState==='idle')startPreview();
+  if(previewState!=='loading')return Promise.resolve(previewState==='ready');
+  const version=garmentLoadVersion;
+  return new Promise(resolve=>{
+    const finish=event=>{
+      if(event&&event.detail.loadVersion<version)return;
+      clearTimeout(timeout);
+      window.removeEventListener('mqd:garment-ready',finish);
+      window.removeEventListener('mqd:garment-error',finish);
+      resolve(event?.type==='mqd:garment-ready'&&version===garmentLoadVersion);
+    };
+    const timeout=setTimeout(finish,30000);
+    window.addEventListener('mqd:garment-ready',finish);
+    window.addEventListener('mqd:garment-error',finish);
+  });
+}
+$('retryPreview').addEventListener('click',startPreview);
+window.addEventListener('mqd:cart-closed',()=>{enteredCart=false;ensurePreview();});
+mobileDesignerMedia.addEventListener('change',ensurePreview);
 // @mapping-begin loadGarment
 function loadGarment(){const loadVersion=++garmentLoadVersion;window.dispatchEvent(new CustomEvent('mqd:garment-loading',{detail:{productId:product.id,loadVersion}}));if(!renderer)init3D();if(garment){scene.remove(garment);garment.traverse(o=>{o.geometry?.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.filter(Boolean).forEach(m=>{m.map?.dispose?.();m.dispose?.();});});garment=null;}lightweightJacketZones=null;hoodMaskPanels=null;hoodedLongSleevePanels=null;hatZoneMeshes=null;shortsPanelMeshes=null;sweatPanels=null;maskSurface=null;tshirtZoneMeshes.clear();tshirtInteriorMeshes.clear();tshirtZoneGroup=null;fleeceHoodieZoneMeshes.clear();fleeceHoodieZoneGroup=null;clearDecals();preloadTemplates();new GLTFLoader().load(product.model,async g=>{if(product.id==='tshirt'&&loadVersion===garmentLoadVersion){try{await loadTshirtSurfaceUv();}catch(error){g.scene.traverse(o=>{o.geometry?.dispose();const materials=Array.isArray(o.material)?o.material:[o.material];materials.filter(Boolean).forEach(m=>m.dispose?.());});if(loadVersion===garmentLoadVersion){console.error(error);window.dispatchEvent(new CustomEvent('mqd:garment-error',{detail:{productId:'tshirt',loadVersion,message:error.message}}));}return;}}if(loadVersion!==garmentLoadVersion){g.scene.traverse(o=>{o.geometry?.dispose();const materials=Array.isArray(o.material)?o.material:[o.material];materials.filter(Boolean).forEach(m=>{m.map?.dispose?.();m.dispose?.();});});return;}garment=g.scene;scene.add(garment);fitGarment();garment.traverse(o=>{if(!o.isMesh)return;const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{if(m.color)m.color.set('#f5f5f5');m.needsUpdate=true;});});if(['tshirt','long-sleeve-tshirt','short-sleeve-polo','long-sleeve-polo'].includes(product.id)){const source=findPrimaryMesh(garment);if(source)try{splitTshirtGeometry(source);}catch(error){
  for(const mesh of [...tshirtZoneMeshes.values(),...tshirtInteriorMeshes.values()]){mesh.geometry?.dispose();mesh.material?.dispose();}
@@ -2292,7 +2355,7 @@ function selectProduct(id,{preview=false,reason='product-select'}={}){
   preloadTemplates();
   renderAll();
   window.dispatchEvent(new CustomEvent('mqd:product-changed',{detail:{productId:product.id,productName:product.name,reason}}));
-  loadGarment();
+  loadVisibleProduct();
   if(preview)requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('mqd:show-preview',{detail:{productId:product.id,reason}})));
 }
 function selectZone(z){cropMode=false;activeZone=z;activeLayerId=zoneState().layers.at(-1)?.id||null;editorZoom=defaultEditorZoom();ensureTemplateImage(z);renderAll();}
@@ -2366,6 +2429,39 @@ function duplicateLayerIntoZone(source,zone,{offset=false}={}){
   return copy;
 }
 // @mapping-end duplicateLayerIntoZone
+// Front/back alignment uses both masks and the calibrated mesh. Wait only
+// for those copies, and abandon the action if the shopper changes selection.
+let preparingBodyCopy=false;
+function deferBodyCopy(zones,repeat){
+  const source=activeLayer(),from=activeZone,other=from==='Front'?'Back':'Front';
+  if(!source||product.id!=='tshirt'||!['Front','Back'].includes(from)||!zones.includes(other)||source.libraryLocked||source.chatBackground)return false;
+  const records=[ensureTemplateImage(from),ensureTemplateImage(other)];
+  if(previewState==='ready'&&records.every(rec=>rec?.maskCanvas))return false;
+  if(preparingBodyCopy)return true;
+  preparingBodyCopy=true;
+  const note=document.createElement('div');
+  note.className='body-copy-progress';
+  note.setAttribute('role','status');
+  note.textContent='Preparing front and back alignment…';
+  document.body.appendChild(note);
+  const current=()=>activeZone===from&&activeLayer()===source;
+  void (async()=>{
+    try{
+      const ready=await waitForPreview();
+      const deadline=Date.now()+10000;
+      while(ready&&current()&&records.some(rec=>rec?.status==='loading')&&Date.now()<deadline){
+        await new Promise(resolve=>setTimeout(resolve,60));
+      }
+      if(!current())return;
+      if(!ready||previewState!=='ready'||!records.every(rec=>rec?.maskCanvas)){
+        alert('Could not load the shirt for alignment. Check 3D Preview and try again.');
+        return;
+      }
+      repeat();
+    }finally{note.remove();preparingBodyCopy=false;}
+  })();
+  return true;
+}
 function duplicateActive(){const l=activeLayer();if(!l||l.templateRole||l.libraryAssetId||!canAddLayer())return;snapshot();const copy=duplicateLayerIntoZone(l,activeZone,{offset:true});if(!copy)return;activeLayerId=copy.id;renderAll();}
 let seamMirrorBusy=false;
 async function mirrorActiveToBody(){
@@ -2373,6 +2469,7 @@ async function mirrorActiveToBody(){
   if(seamMirrorBusy||product.id!=='tshirt'||!['Front','Back'].includes(fromZone)||l?.type!=='image'||!l.image||l.libraryAssetId)return;
   const target=zoneState(toZone),sourceProduct=product;
   if(target.layers.length>=maxZoneLayers(product,toZone)){alert(toZone+' is already at the '+maxZoneLayers(product,toZone)+'-layer limit.');return;}
+  if(deferBodyCopy([toZone],mirrorActiveToBody))return;
   seamMirrorBusy=true;
   try{
     const frame=zone=>{
@@ -2408,6 +2505,7 @@ function duplicateActiveToZone(zone){
   }
   const target=zoneState(zone);
   if(target.layers.length>=maxZoneLayers(product,zone)){alert(zone+' is already at the '+maxZoneLayers(product,zone)+'-layer limit.');return;}
+  if(deferBodyCopy([zone],()=>duplicateActiveToZone(zone)))return;
   snapshot();
   const copy=duplicateLayerIntoZone(l,zone,{offset:zone===activeZone});
   if(zone===activeZone&&copy)activeLayerId=copy.id;
@@ -2468,6 +2566,7 @@ function cloneActiveToAllZones(){
   }
   const available=product.zones.filter(z=>z!==activeZone&&zoneState(z).layers.length<maxZoneLayers(product,z));
   if(!available.length){alert('All print zones are already at their layer limit.');return;}
+  if(product.id==='tshirt'&&deferBodyCopy(available,cloneActiveToAllZones))return;
   snapshot();
   for(const z of available)duplicateLayerIntoZone(l,z);
   renderAll();
@@ -2493,6 +2592,9 @@ function openDuplicateMenu(){if(activeLayer()?.templateRole)return;
   const line=document.createElement('div');Object.assign(line.style,{height:'1px',background:'#ececec',margin:'6px 4px'});menu.appendChild(line);
   add('To All Other Zones',()=>cloneActiveToAllZones(),true);
   document.body.appendChild(menu);
+  menu.style.maxHeight='calc(100dvh - 16px)';
+  menu.style.overflowY='auto';
+  menu.style.top=Math.max(8,Math.min(r.bottom+8,innerHeight-menu.offsetHeight-8))+'px';
   setTimeout(()=>document.addEventListener('click',closeDuplicateMenu,{once:true}),0);
 }
 function cropActive(){const l=requireImageLayer();if(!l||isLockedLibraryLayer(l))return;cropMode=!cropMode;renderLayerPanel();drawEditor();}
@@ -2763,18 +2865,20 @@ function downloadJsonFile(name,data){
 }
 $('saveDesign').onclick=()=>downloadJsonFile(product.id+'-design.json',designJSON());
 $('loadDesign').onclick=()=>$('designUpload').click();
-async function loadDesignPayload(payload,{notify=true}={}){
+async function loadDesignPayload(payload,{notify=true,deferHiddenPreview=false}={}){
  const pid=payload?.product?.id,p=catalog.find(x=>x.id===pid);
  if(!p)throw new Error('This design belongs to a product that is not in the current catalog.');
  if(!payload?.design||typeof payload.design!=='object')throw new Error('This is not a valid MQD design.');
  snapshot();designs[pid]={...payload.design};product=p;activeZone=p.zones.includes(payload.activeZone)?payload.activeZone:p.zones[0];activeLayerId=zoneState().layers.at(-1)?.id||null;
- recomputeLayerSeq();repairImageObjects();editorZoom=defaultEditorZoom();renderAll();loadGarment();
+ recomputeLayerSeq();repairImageObjects();editorZoom=defaultEditorZoom();renderAll();
+ if(deferHiddenPreview)loadVisibleProduct();else startPreview();
  if(notify)alert('Design loaded.');
 }
 function refreshMobileWorkspace(pane){
  if(pane==='canvas'){renderStatus();drawEditor();return true;}
  if(pane==='control'){renderStatus();renderLayerPanel();return true;}
  if(pane==='preview'){
+   ensurePreview();
    const visible=resize3DViewport();
    if(mobilePreviewDirty||visible)rebuildGarmentPreview();
    if(visible&&renderer&&scene&&camera)renderer.render(scene,camera);
@@ -2797,7 +2901,7 @@ function beginRevealCapture(){
   restore(){if(restored)return;restored=true;camera.position.copy(position);controls.target.copy(target);controls.enabled=enabled;controls.enableDamping=damping;controls.update();renderer.render(scene,camera);}
  };
 }
-window.MQDDesigner={templateSelectField,templateFieldEdit,templateFields,exportDesign:designJSON,loadDesign:loadDesignPayload,addLibraryAsset,setProductionProofView,beginRevealCapture,refreshMobileWorkspace,getSelection:mobileSelection,getContext:()=>({productId:product.id,productName:product.name,zone:activeZone})};
+window.MQDDesigner={templateSelectField,templateFieldEdit,templateFields,exportDesign:designJSON,loadDesign:loadDesignPayload,addLibraryAsset,setProductionProofView,beginRevealCapture,refreshMobileWorkspace,waitForPreview,getSelection:mobileSelection,getContext:()=>({productId:product.id,productName:product.name,zone:activeZone})};
 $('designUpload').onchange=async e=>{
  const f=e.target.files?.[0];if(!f)return;
  try{
@@ -2850,7 +2954,14 @@ function renderAdmin(){const list=$('adminList');list.innerHTML='';catalog.forEa
 function loadAdmin(id){const p=catalog.find(x=>x.id===id);if(!p)return;$('adminName').value=p.name;$('adminCategory').value=p.category;$('adminPrice').value=p.price;$('adminZones').innerHTML='';p.zones.forEach(z=>{const s=document.createElement('span');s.className='chip';s.textContent=z;$('adminZones').appendChild(s);});$('saveProductAdmin').dataset.id=id;}
 $('openAdmin').onclick=()=>{$('adminOverlay').classList.remove('hidden');renderAdmin();loadAdmin(product.id);};$('closeAdmin').onclick=()=>$('adminOverlay').classList.add('hidden');$('adminOverlay').onclick=e=>{if(e.target===$('adminOverlay'))$('adminOverlay').classList.add('hidden');};$('saveProductAdmin').onclick=()=>{const p=catalog.find(x=>x.id===$('saveProductAdmin').dataset.id);if(!p)return;p.name=$('adminName').value.trim()||p.name;p.category=$('adminCategory').value.trim()||p.category;p.price=Number($('adminPrice').value)||p.price;localStorage.setItem('mqd-catalog',JSON.stringify(catalog));if(p.id===product.id)product=p;renderProducts();renderAdmin();alert('Product saved.');};$('addZone').onclick=()=>{const p=catalog.find(x=>x.id===$('saveProductAdmin').dataset.id);if(!p)return;const z=prompt('Zone name');if(!z)return;p.zones.push(z.trim());localStorage.setItem('mqd-catalog',JSON.stringify(catalog));loadAdmin(p.id);if(p.id===product.id){product=p;renderAll();}};
 
-renderProducts();renderAll();init3D();loadGarment();
+renderProducts();renderAll();
+// A gallery selection supplies its own garment. Avoid a duplicate download
+// of the default shirt while the selected design and fonts are arriving.
+if(editorParams.has('template')){
+  $('previewStatus').hidden=false;
+  $('previewMessage').textContent='Loading selected design…';
+  window.addEventListener('mqd:template-error',()=>{if(previewState==='idle')loadVisibleProduct();},{once:true});
+}else loadVisibleProduct();
 
 function templateFields(){
  const ref=designs[product.id]?.template;if(!ref)return null;

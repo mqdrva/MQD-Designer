@@ -3,6 +3,7 @@ let activeTarget=null;
 let activeIndex=0;
 let overlay=null;
 let card=null;
+let previousFocus=null;
 
 const steps=[
   {
@@ -45,6 +46,8 @@ function finishTour(){
   overlay?.remove();
   card?.remove();
   overlay=null;card=null;
+  if(previousFocus&&previousFocus!==document.body)previousFocus.focus();
+  else document.getElementById('productSelect')?.focus();
   try{localStorage.setItem(TOUR_KEY,'done');}catch{}
 }
 
@@ -54,6 +57,7 @@ function showStep(index){
   if(step.tab)activateTab(step.tab);
   clearTarget();
   requestAnimationFrame(()=>{
+    if(!card)return;
     const mobileStudio=document.querySelector('.app.mobile-design-studio');
     const mobileCopy=[
       'Use Add Image or Add Text below the shirt. More tools opens the MQD Library and advanced tools; Background opens your background controls.',
@@ -74,16 +78,27 @@ function showStep(index){
 }
 
 function startTour({force=false}={}){
-  if(card)return;
+  if(card||document.querySelector('.overlay:not(.hidden),dialog[open],.mqd-help-panel.open'))return;
   if(!force){
+    if(document.activeElement!==document.body)return;
     try{if(localStorage.getItem(TOUR_KEY)==='done')return;}catch{}
   }
+  previousFocus=document.activeElement;
   overlay=document.createElement('div');overlay.className='mqd-tour-backdrop';
   card=document.createElement('div');card.className='mqd-tour-card';card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label','Quick design walkthrough');
   card.innerHTML='<div class="mqd-tour-progress"></div><h3></h3><p></p><div class="mqd-tour-actions"><button type="button" class="mqd-tour-skip">Skip tour</button><button type="button" class="mqd-tour-next">Next</button></div>';
   card.querySelector('.mqd-tour-skip').onclick=finishTour;
   card.querySelector('.mqd-tour-next').onclick=()=>activeIndex===steps.length-1?finishTour():showStep(activeIndex+1);
   document.body.append(overlay,card);
+  card.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();finishTour();}
+    if(event.key==='Tab'){
+      event.preventDefault();
+      const skip=card.querySelector('.mqd-tour-skip'),next=card.querySelector('.mqd-tour-next');
+      (document.activeElement===skip?next:skip).focus();
+    }
+  });
+  card.querySelector('.mqd-tour-next').focus({preventScroll:true});
   activeIndex=0;
   showStep(0);
 }
@@ -104,7 +119,7 @@ function boot(){
   addReplayButton();
   const query=new URLSearchParams(location.search);
   if(['template','templateDemo','templateOwnerPreview'].some(key=>query.has(key))||window.MQDDesigner?.exportDesign?.()?.design?.template)return;
-  if(query.get('signIn')==='try-on')return;
+  if(query.get('signIn')==='try-on'||query.get('openCart')==='1'||query.get('openDesigns')==='1'||query.has('mqdCapture')||query.has('mqdAccountReturn'))return;
   const force=new URLSearchParams(location.search).get('tour')==='1';
   setTimeout(()=>startTour({force}),650);
 }

@@ -549,6 +549,7 @@ async function mockupBlob(){
   const reveal=window.matchMedia('(max-width:850px)').matches&&preview&&selected!==preview;
   if(reveal)preview.click();
   try{
+    if(window.MQDDesigner?.waitForPreview&&!await window.MQDDesigner.waitForPreview())return null;
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     return await new Promise(resolve=>{
       const src=$('webgl');if(!src)return resolve(null);
@@ -766,13 +767,31 @@ function checkoutFailureMessage(result,status){
   return reference?`${message}\n\nSupport reference: ${reference}`:message;
 }
 
+let cartReturnFocus;
 async function showCart(){
+  cartReturnFocus=document.activeElement;
   renderCart();
   $('cartOverlay')?.classList.remove('hidden');
+  $('closeCart')?.focus();
 }
 
 function closeCart(){
   $('cartOverlay')?.classList.add('hidden');
+  window.dispatchEvent(new Event('mqd:cart-closed'));
+  if(cartReturnFocus&&cartReturnFocus!==document.body&&cartReturnFocus.getClientRects().length)cartReturnFocus.focus();
+  else (document.querySelector('.mobile-studio-menu summary')?.getClientRects().length?
+    document.querySelector('.mobile-studio-menu summary'):$('cartButton'))?.focus();
+}
+
+function cartKeyboard(event){
+  if(event.key==='Escape'){event.preventDefault();closeCart();return;}
+  if(event.key!=='Tab')return;
+  const buttons=[...$('cartOverlay').querySelectorAll('button:enabled')].filter(b=>b.getClientRects().length);
+  const first=buttons[0],last=buttons.at(-1);
+  if(event.target===(event.shiftKey?first:last)){
+    event.preventDefault();
+    (event.shiftKey?last:first)?.focus();
+  }
 }
 
 function cartTotals(items=cartItems()){
@@ -825,6 +844,7 @@ function clearCart(){
   saveCart([]);
   updateCartButton();
   renderCart();
+  $('closeCart')?.focus();
 }
 
 async function checkoutCart(){
@@ -1145,8 +1165,16 @@ window.addEventListener('DOMContentLoaded',()=>{
   $('cartButton')?.addEventListener('click',showCart);
   if(new URLSearchParams(location.search).get('openCart')==='1')void showCart();
   $('closeCart')?.addEventListener('click',closeCart);
+  $('cartOverlay')?.addEventListener('keydown',cartKeyboard);
   $('cartOverlay')?.addEventListener('click',event=>{if(event.target===$('cartOverlay'))closeCart();});
-  $('cartList')?.addEventListener('click',event=>{const button=event.target.closest('[data-cart-remove]');if(button)removeCartItem(Number(button.dataset.cartRemove));});
+  $('cartList')?.addEventListener('click',event=>{
+    const button=event.target.closest('[data-cart-remove]');
+    if(!button)return;
+    const index=Number(button.dataset.cartRemove);
+    removeCartItem(index);
+    const remaining=$('cartList').querySelectorAll('[data-cart-remove]');
+    (remaining[index]||remaining[index-1]||$('closeCart')).focus();
+  });
   $('clearCart')?.addEventListener('click',clearCart);
   $('checkoutCart')?.addEventListener('click',checkoutCart);
   $('accountButton')?.addEventListener('click',()=>isPermanentUser()?openCustomerAccount():openAuth(isGuestUser()?'You are shopping as a guest. Continue with Google or Email to save designs across devices.':'Sign in to save designs across devices, or continue as a guest to purchase without an account.'));
@@ -1173,7 +1201,10 @@ window.addEventListener('DOMContentLoaded',()=>{
     try{let row=accountDesigns.find(x=>x.id===item.dataset.designId);if(!row){const {data,error}=await supabase.from('customer_designs').select('*').eq('id',item.dataset.designId).single();if(error)throw error;row=data;}await buyAgain(row);}catch(err){console.error(err);alert(err.message);}finally{button.disabled=false;}
   });
   updateCartButton();
-  void loadSelectedTemplate({onLoad:()=>{activeCloudDesign=null;}}).catch(error=>alert(error.message));
+  void loadSelectedTemplate({onLoad:()=>{activeCloudDesign=null;}}).catch(error=>{
+    window.dispatchEvent(new Event('mqd:template-error'));
+    alert(error.message);
+  });
   restoreAuthFromRedirect().then(({session,callbackError})=>{
     void completeAuth(session).then(()=>{
       const url=new URL(location.href);

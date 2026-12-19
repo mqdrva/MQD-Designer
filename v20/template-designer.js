@@ -38,6 +38,9 @@ export async function loadSelectedTemplate({onLoad=()=>{}}={}){
  // Load the chosen template fonts before the first canvas/3D render, including
  // the existing Anton fallback for platforms without a local Impact font.
  if(document.fonts?.load){const fonts=[...new Set(Object.values(payload.design.zones).flatMap(z=>z.layers.filter(l=>l.type==='text').map(l=>(l.bold===false?400:(l.weight||800))+' 32px '+(l.font==='Impact'?'Impact, Anton, sans-serif':'"'+(l.font||'Inter')+'", sans-serif'))))];await Promise.allSettled(fonts.map(font=>document.fonts.load(font)));}
- await window.MQDDesigner.loadDesign(payload,{notify:false});onLoad();showTemplateControls();
+ await window.MQDDesigner.loadDesign(payload,{notify:false,deferHiddenPreview:true});
+ onLoad();
+ showTemplateControls();
+ window.dispatchEvent(new Event('mqd:template-ready'));
  if(params.has('templateDemo')){const note=document.createElement('div');note.textContent='UNPUBLISHED DEMO · Saved locally only. Ordering is disabled.';note.style.cssText='padding:12px;background:#fff0c9;font:700 14px Arial;text-align:center';document.querySelector('header')?.after(note);}
 }

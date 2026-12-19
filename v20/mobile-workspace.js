@@ -93,7 +93,11 @@ function render(refresh=true){
   for(const [name,pane] of Object.entries(panes))pane?.classList.toggle('mobile-active',mobile.matches&&(name===paneName||(active==='canvas'&&name==='control'&&sheetOpen)));
   for(const tab of tabs){const selected=tab.dataset.mobilePane===active;tab.classList.toggle('active',selected);tab.setAttribute('aria-selected',String(selected));}
   if(panes.control?.firstChild!==sheetHead)panes.control?.prepend(sheetHead);
-  sheetTitle.textContent=sheetPanel==='edit'?'Edit selected layer':sheetPanel==='background'?'Background':sheetPanel==='more'?'Artwork & tools':'Layers';
+  const customizing=!!document.getElementById('templateCustomize');
+  const layersButton=studio.querySelector('[data-studio-action="layers"]');
+  const label=customizing?'Customize':'Layers';
+  if(layersButton.textContent!==label)layersButton.textContent=label;
+  sheetTitle.textContent=sheetPanel==='edit'?'Edit selected layer':sheetPanel==='background'?'Background':sheetPanel==='more'?'Artwork & tools':label;
   editButton.setAttribute('aria-expanded',String(sheetOpen&&sheetPanel==='edit'));
   studio.querySelectorAll('[data-studio-action]').forEach(button=>button.setAttribute('aria-pressed',String(sheetOpen&&button.dataset.studioAction===sheetPanel)));
   if(!mobile.matches||!refresh)return;
@@ -154,6 +158,7 @@ panes.control?.addEventListener('click',event=>{
   requestAnimationFrame(()=>setSheet('edit'));
 },{capture:true});
 window.addEventListener('mqd:text-added',()=>{if(mobile.matches)setSheet('edit');});
+window.addEventListener('mqd:template-ready',()=>{if(mobile.matches)setSheet('layers');});
 window.addEventListener('mqd:show-preview',()=>{if(mobile.matches){active='preview';render();if(document.body.dataset.teamMaster==='true')app.scrollIntoView({block:'start'});}});
 window.addEventListener('mqd:garment-ready',()=>{if(mobile.matches&&active==='preview')render();});
 window.addEventListener('mqd:sidebar-changed',event=>{
