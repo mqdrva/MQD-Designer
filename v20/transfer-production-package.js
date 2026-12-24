@@ -274,11 +274,12 @@ export async function transferProductionZip(detail, fetchBlob) {
     'Left and top coordinates are measured from the top-left of each sheet. The layout records stacking from bottom to top.',
     'Originals retain the uploaded resolution. Review the source resolution and printer-specific mirroring before pressing.'
   ].join('\n') + '\n');
-  if(layout.sku==='dtf-roll-special') {
+  if(layout.sku==='dtf-roll-special' && layout.heightInches===120) {
     if(layout.inches!==13||layout.heightInches!==120)throw new Error('Invalid ten-foot roll dimensions.');
     await makeRollPrints(root,layout,detail,fetchBlob);
     return zip.generateAsync({type:'blob'});
   }
+  if(layout.sku==='dtf-roll-special' && (layout.inches!==13||layout.heightInches!==16||layout.sheets.length!==8))throw new Error('Invalid eight-sheet special layout.');
   const graphicCanvas = document.createElement('canvas');
   for (const sheet of transferProductionSheets(layout)) {
     if (plan.bySheet[sheet.number-1].number !== sheet.number) continue;

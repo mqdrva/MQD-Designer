@@ -31,7 +31,7 @@ export function transferHandler({ createClient, env }) {
     const enabled = env('MQD_TRANSFERS_ENABLED') ?? 'true';
     if (enabled !== 'true') return json({ error: 'Transfer ordering is unavailable.' }, 503);
     const allOver = env('MQD_ALL_OVER_SUBLIMATION_ENABLED') === 'false' ? null : ALL_OVER_PRODUCTION;
-    if (request.method === 'GET') return json({ enabled: true, dtfSheetHeightInches: TRANSFERS['dtf-sheet'].heightInches, dtfRollSpecial: { inches:13,heightInches:120,cents:TRANSFERS['dtf-roll-special'].cents }, allOver });
+    if (request.method === 'GET') return json({ enabled: true, dtfSheetHeightInches: TRANSFERS['dtf-sheet'].heightInches, dtfRollSpecial: { inches:13,heightInches:16,sheetsPerPack:8,cents:TRANSFERS['dtf-roll-special'].cents }, allOver });
     if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
     let client, orderId;
     const paths = [];
@@ -72,7 +72,7 @@ export function transferHandler({ createClient, env }) {
       }
       const catalog = TRANSFERS[layout.sku], price = catalog.cents / 100;
       const name = transferItemName(layout);
-      const quantity = layout.measurements ? 1 : layout.sheets.length;
+      const quantity = layout.measurements || layout.sku==='dtf-roll-special' ? 1 : layout.sheets.length;
       const transfers = { ...layout, sources, origin: 'top-left', layerOrder: 'bottom-to-top' };
       const orderOptions = [];
       const design = { /* order record */ schemaVersion: 1, range: 'transfers', product: { id: layout.sku, name, price }, productionReady: false, transfers, orderOptions, totalQuantity: quantity };

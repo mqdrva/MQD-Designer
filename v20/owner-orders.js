@@ -1,7 +1,7 @@
 import {approvedFiles, studioZip} from './studio/owner.js?v=dtf-copies-1';
 import {sheetPrintPlan} from './dtf-print-plan.js';
 import {accessoryProductionZip} from './accessory-production.js?v=metal1';
-import {renderTransferMeasurements,transferProductionZip} from './transfer-production-package.js?v=dtf-roll-special-1';
+import {renderTransferMeasurements,transferProductionZip} from './transfer-production-package.js?v=dtf-precut-special-1';
 import {makeGameProductionPackage} from '/shirt-games/production.js';
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/+esm';
 import {requireAdminMfa} from './admin-security.js?v=1';

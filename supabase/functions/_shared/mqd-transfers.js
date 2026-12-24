@@ -1,6 +1,6 @@
 export const TRANSFERS = Object.freeze({
   'dtf-sheet': { name: 'DTF gang sheets', inches: 12, heightInches: 16, cents: 1000 },
-  'dtf-roll-special': { name: 'DTF 10-foot special', inches: 13, heightInches: 120, cents: 6000 },
+  'dtf-roll-special': { name: 'DTF 10-foot special', inches: 13, heightInches: 16, cents: 6000 },
   'sublimation-square': { name: 'Sublimation square', inches: 15, cents: 1000 },
   'sublimation-all-over': { name: 'Full-graphic sublimation', cents: 2500 }
 });
@@ -54,6 +54,7 @@ export function transferItemName(layout) {
     const { torsoWidth, shirtHeight, sleeveSpan } = layout.measurements;
     return name + ' • ' + torsoWidth + ' in torso / ' + shirtHeight + ' in height / ' + sleeveSpan + ' in sleeve span';
   }
+  if(layout.sku==='dtf-roll-special' && layout.heightInches===16) return name + ' • 8 pre-cut 13 × 16 in sheets';
   return name + ' • ' + layout.inches + ' × ' + (layout.heightInches ?? layout.inches) + ' in';
 }
 
@@ -71,7 +72,7 @@ export function transferLayout(payload, allOver = null) {
   const custom = sku === allOverSku;
   if (!isTransfer(sku) || custom && !allOver) throw new Error('This transfer is unavailable for ordering.');
   const product = TRANSFERS[sku];
-  if(sku==='dtf-roll-special' && (payload.heightInches!==120 || payload.studio)) throw new Error('Use the 13 × 120 in roll layout. Pre-screen artwork before uploading it.');
+  if(sku==='dtf-roll-special' && (payload.heightInches!==16 || payload.studio || payload.sheets?.length!==8)) throw new Error('Each special includes exactly eight separate 13 × 16 in sheets. Pre-screen artwork before uploading it.');
   const dimensions = custom ? allOverDimensions(payload.measurements, allOver.bleed) : {
     inches: product.inches,
     heightInches: payload.heightInches ?? product.inches
@@ -131,8 +132,7 @@ export function transferOrderPrices(orders, items) {
     if ((order.product_id && order.product_id !== sku) || item?.order_options?.length !== 0 ||
       order.engine_calibration !== 'transfers-2d-v1' || order.status === 'draft' || details?.productionReady !== true ||
       layout?.sku !== sku || !Number.isInteger(count) || count < 1 || count > 20 ||
-      (custom ? !checkoutAllOver(layout, count) : layout.sheets?.length !== count || layout.inches !== TRANSFERS[sku].inches ||
-        (sku==='dtf-roll-special' ? layout.heightInches !== 120 : layout.heightInches !== undefined && layout.heightInches !== TRANSFERS[sku].heightInches))) {
+      (custom ? !checkoutAllOver(layout, count) : (sku==='dtf-roll-special' ? !(layout.inches===13 && (layout.heightInches===120 && layout.sheets?.length===count || layout.heightInches===16 && count===1 && layout.sheets?.length===8)) : layout.sheets?.length !== count || layout.inches !== TRANSFERS[sku].inches || layout.heightInches !== undefined && layout.heightInches !== TRANSFERS[sku].heightInches))) {
       throw new Error('A transfer is missing its production layout or has an invalid quantity.');
     }
     const cents = sku === 'dtf-sheet'
@@ -145,7 +145,7 @@ export function transferOrderPrices(orders, items) {
 }
 
 export function transferCheckoutLine(order, price, test = false) {
-  const description = order.product_id === 'dtf-roll-special' ? price.name + ' • 13 in × 10 ft • ' + price.count + (price.count===1?' roll':' rolls') : price.itemName ? price.itemName + ' • 1 front-and-back set'
+  const description = order.product_id === 'dtf-roll-special' ? price.name + (price.heightInches===16 ? ' • 8 pre-cut 13 × 16 in sheets • 8 extra inches free' : ' • legacy 13 × 120 in layout • '+price.count+' pack(s)') : price.itemName ? price.itemName + ' • 1 front-and-back set'
     : price.name + ' • ' + price.inches + ' × ' + (price.heightInches ?? price.inches) + ' in • ' + price.count + (price.count === 1 ? ' individual sheet' : ' individual sheets');
   const name = (test ? '[SANDBOX TEST] ' : '') + description;
   return { price_data: { currency: 'usd', unit_amount: price.cents, product_data: {
