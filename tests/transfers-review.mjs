@@ -122,6 +122,7 @@ if(process.argv.includes('--serve')){
   assert.equal(enabled.status,200);
   const capabilities = await enabled.json();
   assert.equal(capabilities.dtfSheetHeightInches,16);
+  assert.deepEqual(capabilities.dtfRollSpecial,{inches:13,heightInches:16,sheetsPerPack:8,cents:6000});
   assert.deepEqual(capabilities.allOver,{maxWidth:50,maxHeight:36,bleed:.5});
   assert.equal((await (await checkEnabled({MQD_ALL_OVER_SUBLIMATION_ENABLED:'false'})).json()).allOver,null);
   assert.equal((await checkEnabled({SUPABASE_URL:'https://gsxuhpffgdffsqksrkrf.supabase.co',MQD_TRANSFERS_ENABLED:'false'})).status,503);
@@ -283,5 +284,31 @@ if(process.argv.includes('--serve')){
   assert.equal((await checkWith('mqd-google-fixture')).status,403);
   assert.equal((await checkWith('mqd-email-fixture')).status,200);
   assert.equal(lastSession.data.metadata.mqd_user_id,'acct-email');
+  const packId=crypto.randomUUID(), packSku='dtf-roll-special';
+  assert.equal((await upload(packSku,7,{heightInches:16})).status,400);
+  assert.equal((await upload(packSku,1,{heightInches:120})).status,400);
+  const packResponse=await upload(packSku,8,{heightInches:16,submissionToken:packId});
+  assert.equal(packResponse.status,200,await packResponse.clone().text());
+  const packCart=await packResponse.json(), packOrder=tables.mqd_orders.find(row=>row.id===packId);
+  assert.equal(packCart.quantity,1);assert.equal(packCart.price,60);
+  assert.equal(packOrder.design_json.transfers.sheets.length,8);
+  assert.deepEqual(tables.mqd_order_assets.filter(asset=>asset.order_id===packId).map(asset=>asset.zone_name),Array.from({length:8},(_,i)=>'sheet-'+(i+1)));
+  assert.equal((await checkout(request([packCart.orderNumber]))).status,200);
+  assert.equal(lastSession.subtotal,6000);
+  assert.match(lastSession.data.line_items[0].price_data.product_data.name,/8 pre-cut 13 × 16 in sheets/);
+  const packDelivery=JSON.stringify({id:'evt_pack_fixture',livemode:true,type:'checkout.session.completed',created:stamp,data:{object:{
+    id:'cs_live_mock_fixture',payment_status:'paid',metadata:{order_numbers:packCart.orderNumber},
+    amount_subtotal:6000,amount_total:6000+shipping.shippingCentsForQuantity(1),total_details:{amount_shipping:shipping.shippingCentsForQuantity(1)}
+  }}});
+  const packSignature=createHmac('sha256',secret).update(stamp+'.'+packDelivery).digest('hex');
+  const packPaid=await webhook(new Request('https://test.invalid',{method:'POST',headers:{'stripe-signature':'t='+stamp+',v1='+packSignature},body:packDelivery}));
+  assert.equal(packPaid.status,200,await packPaid.clone().text());
+  assert.equal(classifyOwnerOrder(packOrder).payment_confirmed,true);
+  const signedPack=await upload(packSku,8,{heightInches:16,auth:'mqd-google-fixture'});
+  assert.equal(signedPack.status,200,await signedPack.clone().text());
+  const signedPackCart=await signedPack.json();assert.equal(signedPackCart.accountLinked,true);
+  assert.equal((await checkout(request([signedPackCart.orderNumber],crypto.randomUUID()))).status,403);
+  assert.equal((await checkout(new Request('https://test.invalid',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer mqd-google-fixture'},body:JSON.stringify({orderNumbers:[signedPackCart.orderNumber],checkoutToken:crypto.randomUUID(),guestToken:crypto.randomUUID()})}))).status,200);
+  assert.equal(lastSession.subtotal,6000);
   console.log('PASS transfer uploads, storage, mixed cart pricing, guest checkout, signed payment webhook, and paid order measurements including custom sublimation with mocked Stripe.');
 }

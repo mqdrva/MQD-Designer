@@ -2,7 +2,7 @@ export const BUY_TRANSFERS_URL = 'https://mymerchnow.app/transfers.html';
 export const FULL_GRAPHIC_URL = BUY_TRANSFERS_URL + '?product=sublimation-all-over#transferEditor';
 export const MEASUREMENT_QUESTION = 'How do I measure for full-graphic transfers?';
 
-const availability = 'You can order ready-to-press 12 × 16-inch DTF gang sheets, the 13-inch × 10-foot DTF special for $60, 15 × 15-inch sublimation squares, and custom full-graphic front-and-back sublimation sets. You receive printed transfers for your own shirt.';
+const availability = 'You can order ready-to-press 12 × 16-inch DTF gang sheets, the eight pre-cut 13 × 16-inch DTF sheets for $60, 15 × 15-inch sublimation squares, and custom full-graphic front-and-back sublimation sets. You receive printed transfers for your own shirt.';
 const ordering = 'Open Buy Transfers and choose Design a front-and-back set. Enter the three flat-shirt measurements in inches. Upload a design in each of the Front and Back tabs, make sure the artwork fills the print area, then choose Add to cart and Secure checkout. Each front-and-back set costs $25 before tax and shipping.';
 const measuring = [
   'Lay the shirt flat and smooth it without stretching. Measure in inches.',
@@ -12,7 +12,7 @@ const measuring = [
 ].join('\n');
 const limits = 'The shirt can measure up to 49 inches sleeve to sleeve and 35 inches tall. The editor adds ½ inch of extra artwork on every edge, so enter the actual shirt measurements. The largest print per side is 50 × 36 inches.';
 const square = 'Sublimation squares are 15 × 15 inches and $10 each. Add two separate transfers for front and back. Each square is a separate printed transfer.';
-const dtf = 'DTF gang sheets are 12 × 16 inches and $10 each, or $25 for every group of three individual sheets. Extras are $10 each. The 13-inch × 10-foot DTF special is $60 per roll. Use Add Sheet for additional sheet layouts or Design a 10-foot roll for the special.';
+const dtf = 'DTF gang sheets are 12 × 16 inches and $10 each, or $25 for every group of three individual sheets. Extras are $10 each. The $60 DTF 10-foot special includes eight 13 × 16-inch sheets, pre-cut for free: 128 inches total, including 8 extra inches free. Use Add Sheet for standard sheets or Design 8 pre-cut sheets for the special.';
 
 export const TRANSFER_KNOWLEDGE = [
   availability, ordering, measuring, limits, square, dtf,
