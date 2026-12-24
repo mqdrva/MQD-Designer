@@ -9,7 +9,7 @@ main{max-width:1152px;margin:auto;padding:1rem}
 h1{font-size:clamp(2rem,5vw,3rem);line-height:1.05;margin:1.15rem 0 .6rem}
 h2,h3{line-height:1.2}
 .products,.layout{display:grid;gap:1rem;margin:1.2rem 0}
-.products{grid-template-columns:repeat(3,minmax(0,1fr));margin:.85rem 0}
+.products{grid-template-columns:repeat(2,minmax(0,1fr));margin:.85rem 0}
 .layout{grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}
 .panel,.product{border:1px solid #d9d2cd;border-radius:10px;background:white;padding:1rem}
 .transfer-lead{margin:.5rem 0 .75rem;color:#514940}
@@ -128,3 +128,12 @@ header:has(#everydayAccount){flex-wrap:wrap;gap:.5rem 1rem}
 #fillSheet{background:#211814;color:#fff;border-color:#211814}
 #bounds{font-size:.9rem;margin:.7rem 0 .25rem}
 @media(max-width:460px){#sheetTools>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:.5rem;width:100%}.sheet-actions{width:100%}.sheet-actions button{flex:1}}
+
+/* The ten-foot roll scrolls at a usable width instead of shrinking to a strip. */
+.roll-special{border:2px solid #a83a04;background:#fff5ec}
+.roll-special .product-price{font-size:1.13rem;color:#8e3100}
+#previewWrap.roll-preview{max-height:65vh;overflow:auto;overscroll-behavior:contain;display:block;padding:3px 10px 3px 3px;border:1px solid #d9d2cd;border-radius:7px;background:#f7f6f3}
+#workspace.roll{border:0;outline:2px dashed #8e3e11;flex:none;width:min(100%,430px);touch-action:pan-y}
+#workspace.roll.has-artwork{touch-action:pan-y}
+#rollNav{gap:.4rem}
+#rollNav button{flex:1}
