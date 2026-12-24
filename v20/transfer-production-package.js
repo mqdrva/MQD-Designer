@@ -214,6 +214,33 @@ async function makeAllOverPrints(root, layout, detail, fetchBlob) {
   }
 }
 
+async function makeRollPrints(root, layout, detail, fetchBlob) {
+  for (const sheet of transferProductionSheets(layout)) {
+    const images = [];
+    try {
+      for (const graphic of sheet.graphics) {
+        const {layer,printFile} = graphic;
+        const url = await originalGraphic(root, detail, fetchBlob, sheet, layer);
+        const image = new Image();
+        images.push({image,layer,url});
+        image.src = url;
+        await image.decode();
+        const w=Math.max(1,Math.round(layer.width*DPI)), h=Math.max(1,Math.round(layer.height*DPI));
+        const blob=await renderOversizedTransferPng(w,h,context=>{
+          context.drawImage(image,...sourceRectangle(layer,image),0,0,w,h);
+        });
+        root.file(printFile,await blob.arrayBuffer());
+      }
+      const roll=await renderOversizedTransferPng(3900,36000,context=>{
+        for(const {layer,image} of images)drawLayer(context,layer,image);
+      });
+      root.file('print/'+sheet.name+'.png',await roll.arrayBuffer());
+    } finally {
+      for(const {url} of images)URL.revokeObjectURL(url);
+    }
+  }
+}
+
 async function printPng(canvas, name) {
   const blob = await new Promise((resolve,reject) => canvas.toBlob(
     result => result ? resolve(result) : reject(new Error('Unable to render ' + name + '.')), 'image/png'
@@ -247,6 +274,11 @@ export async function transferProductionZip(detail, fetchBlob) {
     'Left and top coordinates are measured from the top-left of each sheet. The layout records stacking from bottom to top.',
     'Originals retain the uploaded resolution. Review the source resolution and printer-specific mirroring before pressing.'
   ].join('\n') + '\n');
+  if(layout.sku==='dtf-roll-special') {
+    if(layout.inches!==13||layout.heightInches!==120)throw new Error('Invalid ten-foot roll dimensions.');
+    await makeRollPrints(root,layout,detail,fetchBlob);
+    return zip.generateAsync({type:'blob'});
+  }
   const graphicCanvas = document.createElement('canvas');
   for (const sheet of transferProductionSheets(layout)) {
     if (plan.bySheet[sheet.number-1].number !== sheet.number) continue;

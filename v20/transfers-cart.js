@@ -1,5 +1,6 @@
 export const labels = {
   'dtf-sheet': 'DTF gang sheets',
+  'dtf-roll-special': 'DTF 10-foot special',
   'sublimation-square': 'Sublimation square',
   'sublimation-all-over': 'Full-graphic sublimation'
 };
@@ -13,5 +14,5 @@ export function cartLineTotals(items) {
     allocations.set(item.orderNumber, dtfCents(dtf + count) - dtfCents(dtf));
     dtf += count;
   }
-  return items.map(item => allocations.get(item.orderNumber) ?? Math.round(Number(item.price || 0) * 100) * (Number(item.totalQuantity) || 1));
+  return items.map(item => allocations.get(item.orderNumber) ?? (item.productId==='dtf-roll-special'?6000:Math.round(Number(item.price || 0) * 100)) * (Number(item.totalQuantity) || 1));
 }

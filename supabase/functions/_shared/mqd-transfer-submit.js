@@ -31,7 +31,7 @@ export function transferHandler({ createClient, env }) {
     const enabled = env('MQD_TRANSFERS_ENABLED') ?? 'true';
     if (enabled !== 'true') return json({ error: 'Transfer ordering is unavailable.' }, 503);
     const allOver = env('MQD_ALL_OVER_SUBLIMATION_ENABLED') === 'false' ? null : ALL_OVER_PRODUCTION;
-    if (request.method === 'GET') return json({ enabled: true, dtfSheetHeightInches: TRANSFERS['dtf-sheet'].heightInches, allOver });
+    if (request.method === 'GET') return json({ enabled: true, dtfSheetHeightInches: TRANSFERS['dtf-sheet'].heightInches, dtfRollSpecial: { inches:13,heightInches:120,cents:TRANSFERS['dtf-roll-special'].cents }, allOver });
     if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
     let client, orderId;
     const paths = [];

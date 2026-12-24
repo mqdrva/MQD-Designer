@@ -180,7 +180,7 @@ function migratePriceVersion(){
   if(current!==MQD_PRICE_VERSION){
     // Everyday quotes have their own server-validated price version.
     let everydayItems=[];
-    try{const items=JSON.parse(localStorage.getItem('mqd-cart')||'[]');if(Array.isArray(items))everydayItems=items.filter(item=>item?.range==='accessories'||['dtf-sheet','sublimation-square','sublimation-all-over'].includes(item?.productId)||item?.range==='everyday'&&['everyday-tshirt','everyday-long-sleeve','everyday-hoodie','everyday-polo'].includes(item.productId));}catch{}
+    try{const items=JSON.parse(localStorage.getItem('mqd-cart')||'[]');if(Array.isArray(items))everydayItems=items.filter(item=>item?.range==='accessories'||isTransfer(item?.productId)||item?.range==='everyday'&&['everyday-tshirt','everyday-long-sleeve','everyday-hoodie','everyday-polo'].includes(item.productId));}catch{}
     if(everydayItems.length)localStorage.setItem('mqd-cart',JSON.stringify(everydayItems));
     else localStorage.removeItem('mqd-cart');
     localStorage.setItem('mqd-price-version',MQD_PRICE_VERSION);
@@ -813,7 +813,7 @@ function renderCart(){
   if(!list)return;
   list.innerHTML=items.map((item,index)=>{
     const quantity=Number(item.totalQuantity)||1;
-    const unit=item.productId==='sublimation-all-over'?'Front-and-back sets':isTransfer(item.productId)?'Individual sheets':'Quantity';
+    const unit=item.productId==='sublimation-all-over'?'Front-and-back sets':item.productId==='dtf-roll-special'?'10-foot rolls':isTransfer(item.productId)?'Individual sheets':'Quantity';
     const options=(item.orderOptions||[]).map(option=>`<span>${escapeHtml(option.size||'Item')} × ${Number(option.quantity)||1}</span>`).join('');
     const syncState=item.syncing?'<div class="cart-sync pending">Syncing design…</div>':item.pendingSync?'<div class="cart-sync pending">Saved locally · sync required before checkout</div>':'<div class="cart-sync ready">Ready for checkout</div>';
     return `<article class="cart-item"><div class="cart-item-main"><div class="cart-item-heading"><h3>${escapeHtml(item.productName||'Custom product')}</h3><strong>$${(lineTotals[index]/100).toFixed(2)}</strong></div><div class="cart-item-options">${options||`<span>${unit} × ${quantity}</span>`}</div><div class="cart-reference">Ref: ${escapeHtml(item.orderNumber||'Pending')}</div>${syncState}</div><button class="btn danger cart-remove" type="button" data-cart-remove="${index}" aria-label="Remove ${escapeHtml(item.productName||'item')} from cart">Remove</button></article>`;

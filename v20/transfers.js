@@ -7,6 +7,7 @@ import { cartLineTotals, dtfCents, isTransfer } from './transfers-cart.js';
 import { garmentPrice, pricingEpoch } from './promotion-pricing.js';
 const products = {
   'dtf-sheet': { title:'DTF gang sheets', inches:12, heightInches:16 },
+  'dtf-roll-special': { title:'DTF 10-foot special', inches:13, heightInches:120 },
   'sublimation-square': { title:'Sublimation square', inches:15 },
   'sublimation-all-over': { title:'Full-graphic sublimation', allOver:true }
 };
@@ -24,7 +25,7 @@ const cart = () => { try { const rows = JSON.parse(localStorage.getItem(cartKey)
 const saveCart = rows => localStorage.setItem(cartKey,JSON.stringify(rows));
 const newSheet = () => ({ layers:[] });
 const state = Object.fromEntries(Object.keys(products).map(id => [id,{ sheets: id === 'sublimation-all-over' ? [newSheet(),newSheet()] : [newSheet()], current:0, selected:null }]));
-let dtfEnabled = false;
+let dtfEnabled = false, rollEnabled = false;
 let allOverLimits, printSize;
 const measurementFields = ['torsoWidth', 'shirtHeight', 'sleeveSpan'];
 const round = value => Math.round(value * 100) / 100;
@@ -32,6 +33,7 @@ let sku = Object.hasOwn(products, initialSku) ? initialSku : 'dtf-sheet', busy =
 const current = () => state[sku];
 const layers = () => current().sheets[current().current].layers;
 const info = () => products[sku];
+const isRoll = () => sku==='dtf-roll-special';
 const selected = () => layers().find(layer => layer.id === current().selected);
 const extent = () => info().inches || printSize?.width || 100;
 const verticalExtent = () => info().heightInches || (info().allOver && printSize?.height) || extent();
@@ -110,6 +112,16 @@ function renderProducts() {
   $('allOverProduct').textContent = allOverLimits ? 'Design a front-and-back set' : 'Preview full-graphic sublimation';
 }
 const workspace = $('workspace');
+const rollViewport = $('previewWrap');
+for(const [id,direction] of [['rollUp',-1],['rollDown',1]])$(id).onclick=()=>{
+  rollViewport.scrollBy({top:direction*rollViewport.clientHeight*.8,behavior:'smooth'});
+};
+function revealRollLayer(layer) {
+  if(!isRoll()||!layer)return;
+  const top=layer.y/verticalExtent()*workspace.clientHeight;
+  if(top<rollViewport.scrollTop||top+Math.min(layer.height/verticalExtent()*workspace.clientHeight,rollViewport.clientHeight*.75)>rollViewport.scrollTop+rollViewport.clientHeight)
+    rollViewport.scrollTop=Math.max(0,top-12);
+}
 const transform = $('transform');
 const handles = [...transform.querySelectorAll('.resize-handle')];
 const percent = (value, size = extent()) => value / size * 100 + '%';
@@ -162,7 +174,7 @@ function renderLayerList(layer) {
       const choice=button('',()=>{
         if(busy||decoding)return;
         current().selected=item.id;
-        renderLayers();
+        renderLayers();revealRollLayer(item);
       });
       choice.className='layer-choice';
       choice.dataset.id=item.id;
@@ -242,14 +254,18 @@ function renderLayers(refreshList = true) {
   const count=current().sheets.length;
   const covered = allOver && current().sheets.every(sheet => sheet.layers.some(coversPrintArea));
   $('quote').textContent=allOver? '1 front-and-back set · $25.00'
-    : count+' '+(count===1?'individual sheet':'individual sheets')+' · '+money(sku==='dtf-sheet'?dtfCents(count):1000*count);
+    : count+' '+(isRoll()?(count===1?'10-foot roll':'10-foot rolls'):(count===1?'individual sheet':'individual sheets'))+' · '+money(sku==='dtf-sheet'?dtfCents(count):isRoll()?6000*count:1000*count);
   $('allOverOrderHelp').hidden = !allOver || !allOverLimits || !printSize || covered;
   for (const field of measurementFields) $(field).disabled = busy || decoding;
-  $('add').disabled=busy||decoding||!enabled||(sku==='dtf-sheet'&&!dtfEnabled)
+  $('add').disabled=busy||decoding||!enabled||(sku==='dtf-sheet'&&!dtfEnabled)||(isRoll()&&!rollEnabled)
     || (allOver ? !shirtMeasurements() || !covered : current().sheets.some(s=>!s.layers.length));
 }
 function render(){
-  $('transferSizeStatus').hidden = sku!=='dtf-sheet'||!enabled||dtfEnabled;
+  $('transferSizeStatus').hidden = !enabled||(sku==='dtf-sheet'?dtfEnabled:isRoll()?rollEnabled:true);
+  $('rollNav').hidden=!isRoll();
+  rollViewport.classList.toggle('roll-preview',isRoll());
+  workspace.classList.toggle('roll',isRoll());
+  if(!isRoll())rollViewport.scrollTop=0;
   workspace.classList.toggle('dtf',sku==='dtf-sheet');
   workspace.style.aspectRatio = extent() + " / " + verticalExtent();
   drag=null;
@@ -260,7 +276,7 @@ function render(){
   $('printAreaToggle').hidden=!allOver || !allOverLimits;
   $('workspace').classList.toggle('garment',allOver);
   $('editorHelp').textContent=sku==='dtf-sheet'?'The $25 three-pack contains three separate cut sheets. Add and edit each sheet separately.'
-    : allOver ? 'Design the front and back separately. Use the shirt outline to preview placement.' : 'Create a separate $10 transfer for each placement, including front and back.';
+    : isRoll() ? 'Special: $60 per 13 in × 10 ft roll. Upload a complete gang sheet or add individual graphics. Scroll to see the full 120 inches.' : allOver ? 'Design the front and back separately. Use the shirt outline to preview placement.' : 'Create a separate $10 transfer for each placement, including front and back.';
   if (allOver) {
     const dimensions = shirtMeasurements();
     const help = allOverLimits ? (dimensions
@@ -276,11 +292,11 @@ function render(){
   for (const side of $('shirtSides').querySelectorAll('.side-preview')) side.style.aspectRatio = extent()+' / '+verticalExtent();
   renderAllOverGuide();
   $('sheets').replaceChildren(...current().sheets.map((_,index)=>{
-    const b=button(info().allOver?['Front','Back'][index]:'Sheet '+(index+1),()=>{if(busy||decoding)return;current().current=index;current().selected=layers().at(-1)?.id;render();});
+    const b=button(info().allOver?['Front','Back'][index]:(isRoll()?'Roll ':'Sheet ')+(index+1),()=>{if(busy||decoding)return;current().current=index;current().selected=layers().at(-1)?.id;render();});
     b.setAttribute('aria-pressed',String(current().current===index));return b;
   }));
   if(!info().allOver){
-    const add=button(sku==='dtf-sheet'?'Add Sheet':'Add transfer',()=>{if(busy||decoding)return;invalidate();current().sheets.push(newSheet());current().current=current().sheets.length-1;current().selected=null;render();});
+    const add=button(sku==='dtf-sheet'?'Add Sheet':isRoll()?'Add roll':'Add transfer',()=>{if(busy||decoding)return;invalidate();current().sheets.push(newSheet());current().current=current().sheets.length-1;current().selected=null;render();});
     add.disabled=current().sheets.length>=20||busy;$('sheets').append(add);
   }
   $('removeSheet').hidden=info().allOver||current().sheets.length===1;
@@ -300,7 +316,8 @@ function resizePlacement(original, width, horizontal = 0, vertical = 0) {
   const anchorX=original.x+original.width*(1-horizontal)/2;
   const anchorY=original.y+original.height*(1-vertical)/2;
   let maximum;
-  if(original.cover)maximum=Math.max(minimum,size*4);
+  if(isRoll())maximum=Math.min(size,heightLimit/ratio);
+  else if(original.cover)maximum=Math.max(minimum,size*4);
   else {
     const spaceX=horizontal===0?size:horizontal>0?size-anchorX:anchorX;
     const spaceY=vertical===0?heightLimit:vertical>0?heightLimit-anchorY:anchorY;
@@ -334,7 +351,7 @@ workspace.addEventListener('pointerdown',event=>{
   const handle=event.target.closest('.resize-handle');
   const image=event.target.closest('[data-layer]');
   if(!handle&&!image) {
-    if(event.pointerType==='touch'&&selected())workspace.setPointerCapture(event.pointerId);
+    if(!isRoll()&&event.pointerType==='touch'&&selected())workspace.setPointerCapture(event.pointerId);
     return;
   }
   const layer=handle?selected():layers().find(item=>item.id===image.dataset.layer);
@@ -523,19 +540,20 @@ $('artwork').addEventListener('change',async event=>{
       const unit=extent(), vertical=verticalExtent();
       const fill=selection===state['sublimation-all-over']&&!target.length;
       const ratio=img.naturalHeight/img.naturalWidth;
-      const width=fill ? Math.max(unit,vertical/ratio):Math.min(unit*.68,vertical*.68/ratio),height=width*ratio;
-      const layer={ id:crypto.randomUUID(), file,url,cover:fill,x:(unit-width)/2,y:(vertical-height)/2,width,height };
+      const width=fill ? Math.max(unit,vertical/ratio):isRoll()?Math.min(unit,vertical/ratio):Math.min(unit*.68,vertical*.68/ratio),height=width*ratio;
+      const nextTop=isRoll()?Math.min(vertical-height,target.reduce((bottom,l)=>Math.max(bottom,l.y+l.height+.15),0)):(vertical-height)/2;
+      const layer={ id:crypto.randomUUID(), file,url,cover:fill,x:(unit-width)/2,y:nextTop,width,height };
       target.push(layer);selection.selected=layer.id;invalidate();
     }catch{URL.revokeObjectURL(url);report('One image could not be read.');}
   }
-  decoding=false;renderLayers();
+  decoding=false;renderLayers();revealRollLayer(selected());
 });
 function renderCart(){
   const rows=cart(), cents=cartLineTotals(rows);
   $('cartRows').replaceChildren(...rows.map((row,index)=>{
     const li=node('li');
     const fields=(row.orderOptions||[]).map(x=>x.size+' × '+x.quantity).join(', ');
-    const description=row.productId==='sublimation-all-over' ? '1 front-and-back set' : isTransfer(row.productId)?row.totalQuantity+(row.totalQuantity===1?' individual sheet':' individual sheets'):fields||row.totalQuantity+' items';
+    const description=row.productId==='sublimation-all-over' ? '1 front-and-back set' : row.productId==='dtf-roll-special'?row.totalQuantity+(row.totalQuantity===1?' 10-foot roll':' 10-foot rolls'):isTransfer(row.productId)?row.totalQuantity+(row.totalQuantity===1?' individual sheet':' individual sheets'):fields||row.totalQuantity+' items';
     li.append(node('strong',row.productName),node('span',description+' · '+money(cents[index])),button('Remove',()=>{if(busy)return;rows.splice(index,1);saveCart(rows);renderCart();}));
     return li;
   }));
@@ -623,6 +641,7 @@ if (!originIsLocal) {
     if (draft && Object.hasOwn(products,draft.sku)) {
       sku = draft.sku;
       for (const id of Object.keys(products)) {
+        if(!draft.designs[id])continue;
         const {current,selected,sheets} = draft.designs[id];
         state[id] = {current,selected,sheets:sheets.map(sheet=>({layers:sheet.layers.map(layer=>({...layer,url:URL.createObjectURL(layer.file)}))}))};
       }
@@ -639,6 +658,7 @@ try {
   if(enabled) {
     const catalog=await response.json();
     dtfEnabled=catalog.dtfSheetHeightInches===products['dtf-sheet'].heightInches;
+    rollEnabled=catalog.dtfRollSpecial?.inches===13&&catalog.dtfRollSpecial?.heightInches===120&&catalog.dtfRollSpecial?.cents===6000;
     allOverLimits=catalog.allOver;
     if (info().allOver && shirtMeasurements() && !printSize) $('sleeveSpan').dispatchEvent(new Event('input'));
   }
