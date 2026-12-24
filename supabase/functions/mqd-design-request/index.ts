@@ -37,7 +37,8 @@ export async function handler(req){
   const apiKey=Deno.env.get('MQD_RESEND_API_KEY')||await secret(db,'mqd_resend_api_key');
   const from=Deno.env.get('MQD_EMAIL_FROM')||await secret(db,'mqd_email_from')||'Morales Quality Designs <notifications@mymerchnow.app>';
   if(!apiKey)return json(req,{error:'Email sending is temporarily unavailable. Please email mqdrva@gmail.com. Your request details remain in this form.'},503);
-  const text=`New MQD design request\nReference: ${data.requestId}\nName: ${data.name}\nEmail: ${data.email}\nGarment: ${data.garment}\nQuantity: ${data.quantity}\nPage: ${data.page}\n\nDesign brief:\n${data.brief}\n\nCustomer submission; no order or payment has been placed.`;
+  const campaignLine = data.campaign ? `\nCampaign: ${data.campaign}` : '';
+  const text=`New MQD design request\nReference: ${data.requestId}\nName: ${data.name}\nEmail: ${data.email}\nGarment: ${data.garment}\nQuantity: ${data.quantity}\nPage: ${data.page}${campaignLine}\n\nDesign brief:\n${data.brief}\n\nCustomer submission; no order or payment has been placed.`;
   const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json','Idempotency-Key':'mqd-design-request/'+data.requestId},body:JSON.stringify({from,to:['mqdrva@gmail.com'],reply_to:data.email,subject:'New MQD design request',text}),signal:AbortSignal.timeout(12000)});
   if(!response.ok)return json(req,{error:'We could not send the email. Please try again or email mqdrva@gmail.com.'},502);
   const sent=await response.json();

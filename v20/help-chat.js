@@ -1,6 +1,6 @@
 import {BUY_TRANSFERS_URL,FULL_GRAPHIC_URL,MEASUREMENT_QUESTION} from './help-transfer-answers.js';
 import {productHelpAnswer} from './help-everyday-answers.js?v=20261216';
-import {validateDesignRequest} from './design-request-contract.js';
+import {designRequestCampaign, validateDesignRequest} from './design-request-contract.js';
 const CHAT_STORAGE_KEY='mqd-help-chat-v1';
 const state={open:false,busy:false,messages:[]};
 
@@ -140,6 +140,8 @@ function buildChat(){
   request.addEventListener('submit',async event=>{
     event.preventDefault();const button=request.querySelector('button[type="submit"]'),status=request.querySelector('#mqdRequestStatus');
     const values=Object.fromEntries(new FormData(request));values.page=location.pathname;
+    const campaign = designRequestCampaign(new URLSearchParams(location.search).get('utm_campaign'));
+    if (campaign) values.campaign = campaign;
     const next=JSON.stringify(values);if(next!==fingerprint){requestId=crypto.randomUUID();fingerprint=next;}
     values.requestId=requestId;
     try{
